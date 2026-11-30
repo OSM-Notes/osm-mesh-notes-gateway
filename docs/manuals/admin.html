@@ -203,6 +203,16 @@ Errores en cola: 0</pre>
         <td><code>DEBUG</code> solo mientras diagnosticas. Vuelve a <code>INFO</code> después.</td>
       </tr>
       <tr>
+        <td><code>DASHBOARD_ENABLED</code></td>
+        <td><code>true</code></td>
+        <td><code>false</code> apaga la página <code>http://&lt;ip-de-la-pi&gt;:8080/</code>. El puerto no debe quedar abierto hacia Internet. <code>DASHBOARD_PORT</code> cambia el 8080.</td>
+      </tr>
+      <tr>
+        <td><code>MAP_PMTILES_PATH</code></td>
+        <td><code>/var/lib/lora-osmnotes/maps/area.pmtiles</code></td>
+        <td>Archivo de calles para el mapa del puesto. Si no está, la lista de notas sigue funcionando y el navegador intenta OpenFreeMap cuando tiene red. Cómo crearlo: sección 5.</td>
+      </tr>
+      <tr>
         <td><code>GPS_VALIDATION_DISABLED</code></td>
         <td><code>false</code></td>
         <td>Déjalo en <code>false</code>. En <code>true</code> acepta reportes sin GPS reciente y, si no hay posición, usa un punto de relleno en Bogotá. Esa nota quedaría en el mapa en el lugar equivocado.</td>
@@ -213,7 +223,69 @@ Errores en cola: 0</pre>
     <strong>Canal.</strong> El programa no elige el nombre del canal ni una clave. Eso se configura en la app Meshtastic del Heltec y de cada T-Echo, y tiene que ser idéntico (nombre, índice y región). El despliegue de referencia usa el canal público, sin clave: cualquiera en ese canal puede leer el texto del reporte. Para una operación cerrada, el procedimiento está en <code>docs/ADOPTION.md</code>, sección 8. Anota canal y clave en papel en el puesto, no en un chat público.
   </div>
 
-  <h2>5. Durante la operación</h2>
+  <h2>5. Mapa del puesto: bajar OpenStreetMap, procesarlo y copiarlo a la Pi</h2>
+  <p>Hazlo en un PC con Internet, antes de salir. La Raspberry no genera este archivo: solo lo sirve. El resultado es un <code>area.pmtiles</code> con el esquema OpenMapTiles (calles, caminos, edificios, agua). El tablero ya trae el estilo para esas capas. Un PBF suelto no se puede abrir como mapa.</p>
+  <p>Recorta la zona de la operación. Un barrio o una ciudad cabe bien. El planeta entero no va en la SD del gateway.</p>
+
+  <h3>Qué debes tener en el PC</h3>
+  <ul class="clean">
+    <li><code>osmium</code> (<code>sudo apt install osmium-tool</code> en Debian o Ubuntu).</li>
+    <li>Docker, <em>o</em> Java 25 o superior (Temurin) si vas a usar el jar.</li>
+    <li>Unos 2 GB de RAM libres para un recorte de ciudad. Más, si el PBF de entrada pasa de 1 GB.</li>
+  </ul>
+
+  <h3>1. Bajar el extracto y recortarlo</h3>
+  <p>Ejemplo para Colombia, y un recorte en Bogotá. El orden del recuadro es <strong>oeste, sur, este, norte</strong> (longitud mínima, latitud mínima, longitud máxima, latitud máxima). Cambia los cuatro números por la zona real. Si el oeste es mayor que el este, el recorte sale vacío.</p>
+  <pre class="term">wget https://download.geofabrik.de/south-america/colombia-latest.osm.pbf
+osmium extract -b -74.12,4.60,-74.05,4.66 colombia-latest.osm.pbf -o zona.osm.pbf --overwrite</pre>
+  <p>Otros países están en <a href="https://download.geofabrik.de/">download.geofabrik.de</a>. <code>zona.osm.pbf</code> tiene que pesar mucho menos que el país. Si sigue siendo enorme, estrecha el recuadro.</p>
+
+  <h3>2. Convertirlo a PMTiles</h3>
+  <p>El estilo del tablero espera las capas de OpenMapTiles que produce <code>planetiler-openmaptiles</code> v3.16: <code>water</code>, <code>waterway</code>, <code>landcover</code>, <code>landuse</code>, <code>park</code>, <code>transportation</code> y <code>building</code>. El Planetiler genérico (el que hace un mapa de Mónaco con otro perfil) no sirve para este estilo: verías los puntos y no las calles.</p>
+  <p><code>--download</code> baja polígonos de agua y otras fuentes auxiliares. Hace falta en este paso, en el PC. <code>--only-layers</code> deja el archivo más pequeño: el tablero no dibuja comercios ni números de portal.</p>
+  <p class="who">Con Docker</p>
+  <pre class="term">docker run --rm -e JAVA_TOOL_OPTIONS="-Xmx2g" -v "$PWD":/data \
+  openmaptiles/planetiler-openmaptiles:latest \
+  --force --download \
+  --osm-path=/data/zona.osm.pbf \
+  --output=/data/area.pmtiles \
+  --only-layers=water,waterway,landcover,landuse,park,transportation,building</pre>
+  <p class="who">Sin Docker, con Java 25+</p>
+  <pre class="term">wget -O planetiler-openmaptiles.jar \
+  https://github.com/openmaptiles/planetiler-openmaptiles/releases/download/v3.16/planetiler-openmaptiles.jar
+java -Xmx2g -jar planetiler-openmaptiles.jar --force --download \
+  --osm-path=zona.osm.pbf \
+  --output=area.pmtiles \
+  --only-layers=water,waterway,landcover,landuse,park,transportation,building</pre>
+  <p>Al terminar existe <code>area.pmtiles</code> en esa carpeta. Puedes arrastrarlo a <a href="https://pmtiles.io/">pmtiles.io</a> para ver las calles antes de copiarlo. Si ahí no hay vías, el archivo no es el esquema que el tablero espera: no lo pases a la Pi.</p>
+
+  <h3>3. Pasarlo a la Raspberry y reiniciar</h3>
+  <p>Sustituye <code>USUARIO</code> e <code>IP-DE-LA-PI</code>. El usuario tiene que ser el del servicio (<code>systemctl show -p User lora-osmnotes</code>), para que el proceso pueda leer el archivo. Suele ser <code>pi</code> o <code>ubuntu</code>.</p>
+  <pre class="term">ssh USUARIO@IP-DE-LA-PI 'mkdir -p /var/lib/lora-osmnotes/maps'
+scp area.pmtiles USUARIO@IP-DE-LA-PI:/var/lib/lora-osmnotes/maps/area.pmtiles
+ssh USUARIO@IP-DE-LA-PI 'sudo systemctl restart lora-osmnotes'</pre>
+  <p>No hace falta tocar el <code>.env</code> si el archivo se llama <code>area.pmtiles</code> y está en esa carpeta. Otra ruta: <code>MAP_PMTILES_PATH=/ruta/area.pmtiles</code> y reinicio.</p>
+
+  <h3>Qué debes ver</h3>
+  <pre class="term">sudo journalctl -u lora-osmnotes -n 30 --no-pager</pre>
+  <pre class="term">Dashboard listening on http://0.0.0.0:8080/
+Dashboard basemap: /var/lib/lora-osmnotes/maps/area.pmtiles</pre>
+  <p>Si el archivo no está o el servicio no puede leerlo, la segunda línea dice <code>no local PMTiles</code>. La lista de notas igual carga. Las calles, en ese caso, salen de OpenFreeMap y el navegador necesita Internet.</p>
+  <p>En un portátil de la misma red, abre <code>http://IP-DE-LA-PI:8080/</code>. Sin Internet en ese portátil:</p>
+  <ul class="clean">
+    <li>Fondo beige, agua, calles y, a partir de un zoom cercano, edificios.</li>
+    <li>Círculo verde tenue: última posición que el puesto oyó de un radio. El halo es la precisión que vino en el paquete, si el radio la mandó.</li>
+    <li>Línea: camino de la última hora (el botón <em>Rastro: 6 h</em> alarga la ventana). Eso vive en la memoria del proceso. Al reiniciar el servicio la línea desaparece; el círculo de la última posición vuelve, porque esa sí está en la base.</li>
+    <li>Tramo rojo: el radio saltó 500 m o más en menos de 2 minutos. Sirve para ver un GPS incoherente. No borra la nota.</li>
+    <li>Punto azul sólido: una nota. El clic muestra el texto, el estado y el enlace OSM si ya se publicó.</li>
+  </ul>
+  <p>La esquina del mapa debe mostrar el crédito de OpenMapTiles y de OpenStreetMap. Es parte del uso de ese esquema, no un adorno.</p>
+  <div class="warn">
+    El tablero no tiene contraseña. Quien esté en la red del puesto ve las posiciones recientes de los radios y el texto de las notas. No reenvíes el puerto 8080 al router.
+  </div>
+
+  <h2>6. Durante la operación</h2>
+  <p>La misma información, con mapa, está en <code>http://&lt;ip-de-la-pi&gt;:8080/</code> para quien esté en la red local. El fondo de calles es el archivo de la sección 5.</p>
   <h3>Saber si el puente está sano, sin abrir la Pi</h3>
   <p>Cualquier T-Echo del canal puede enviar <code>#osmstatus</code>. Ejemplo con cola y sin red:</p>
   <pre class="radio">ℹ️ Gateway activo
@@ -247,7 +319,7 @@ bash scripts/backup_db.sh</pre>
   </ul>
   <p>El CSV incluye el texto de los reportes. Revísalo antes de pasarlo a otra persona.</p>
 
-  <h2 id="cierre">6. Si algo no cuadra, y cómo cerrar</h2>
+  <h2 id="cierre">7. Si algo no cuadra, y cómo cerrar</h2>
   <table>
     <thead><tr><th>Lo que ves</th><th>Qué significa y el siguiente paso</th></tr></thead>
     <tbody>
@@ -255,6 +327,7 @@ bash scripts/backup_db.sh</pre>
       <tr><td>El servicio está <code>active</code> y <code>#osmstatus</code> no vuelve</td><td>Región o canal distintos, antena suelta, o <code>DRY_RUN=true</code> (en ese caso el journal sí muestra <code>Would send command response</code>).</td></tr>
       <tr><td>Llega el reporte al journal y el usuario no ve respuesta</td><td>La respuesta es un mensaje directo. En la app hay que abrir la conversación con el nodo del gateway. La ayuda larga llega partida, con prefijos <code>[1/3]</code>, <code>[2/3]</code>, con unos segundos entre partes.</td></tr>
       <tr><td><code>Internet: ✅ OK</code> en el radio y la nota no aparece en OSM</td><td>Espera el ciclo de 30 s. Mira <code>Errores en cola</code>. Una nota de prueba con el texto “PRUEBA” igual es pública: ciérrala en el mapa al terminar.</td></tr>
+      <tr><td>La página <code>:8080</code> lista notas y el mapa sale vacío de calles</td><td>En el journal tiene que estar <code>Dashboard basemap: …/area.pmtiles</code>. Si dice <code>no local PMTiles</code>, el archivo no está o el usuario del servicio no lo lee. Acerca el zoom: los edificios aparecen desde el nivel 13. Si en pmtiles.io tampoco hay vías, el archivo no es OpenMapTiles v3.16.</td></tr>
       <tr><td>Permiso denegado en el puerto</td><td>El usuario del servicio tiene que estar en el grupo <code>dialout</code>. <code>install_pi.sh</code> lo deja así; si cambiaste el usuario, hay que volver a entrar en la sesión.</td></tr>
     </tbody>
   </table>
@@ -265,7 +338,7 @@ bash scripts/backup_db.sh</pre>
     <li>Con internet restaurado, espera a que <code>#osmstatus</code> muestre <code>Cola: 0</code>, o exporta y respalda si vas a llevarte la SD con notas pendientes.</li>
     <li><code>bash scripts/backup_db.sh</code></li>
     <li><code>sudo shutdown -h now</code>. Espera a que el LED se apague antes de retirar la alimentación.</li>
-    <li>Si publicaste una nota de prueba, ábrela en OpenStreetMap y ciérrala con un comentario de que era una demostración. Las notas son públicas y anónimas: esta versión no inicia sesión en OSM.</li>
+    <li>Si publicaste una nota de prueba, ábrela en OpenStreetMap y ciérrala con un comentario de que era una demostración. Sin <code>OSM_OAUTH_TOKEN</code> la autora es anónima. Si alguien usó <code>#osmuser</code>, ese alias está en el texto. Con token, la autora es la cuenta de la organización.</li>
   </ol>
 
   <footer class="foot">

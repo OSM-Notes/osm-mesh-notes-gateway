@@ -8,6 +8,7 @@ setup(
     description="Gateway Meshtastic USB → OSM Notes for Raspberry Pi",
     packages=find_packages(where="src"),
     package_dir={"": "src"},
+    package_data={"gateway": ["dashboard_static/*"]},
     python_requires=">=3.8",
     install_requires=[
         "pyserial>=3.5",

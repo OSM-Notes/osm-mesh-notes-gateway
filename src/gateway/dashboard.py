@@ -1,22 +1,35 @@
 """Read-only HTML dashboard served by the gateway on the local network.
 
-The page lists notes that arrived, notes still queued, notes published to OSM,
-and whether OpenStreetMap is reachable. It does not create, delete, or retry
-notes. Those actions stay on the mesh.
+The page lists notes and draws them on a map, together with the in-memory
+position track. It does not create, delete, or retry notes.
 """
 
 import html
+import json
 import logging
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Optional
 
 import requests
 
-from .config import DASHBOARD_ENABLED, DASHBOARD_HOST, DASHBOARD_PORT
+from .config import DASHBOARD_ENABLED, DASHBOARD_HOST, DASHBOARD_PORT, MAP_PMTILES_PATH
 from .database import Database
 
 logger = logging.getLogger(__name__)
+
+STATIC_DIR = Path(__file__).resolve().parent / "dashboard_static"
+_PMTILES_URL = "/maps/area.pmtiles"
+
+_STATIC_TYPES = {
+    "maplibre-gl.js": "text/javascript; charset=utf-8",
+    "maplibre-gl.css": "text/css; charset=utf-8",
+    "pmtiles.js": "text/javascript; charset=utf-8",
+    "dashboard.js": "text/javascript; charset=utf-8",
+    "dashboard.css": "text/css; charset=utf-8",
+}
 
 _STATUS_LABELS = {
     "pending": "En cola",
@@ -24,6 +37,9 @@ _STATUS_LABELS = {
     "sent": "Publicada",
     "failed": "Fallida",
 }
+
+_internet_lock = threading.Lock()
+_internet_cache = {"at": 0.0, "ok": False}
 
 
 def osm_reachable(timeout: float = 3) -> bool:
@@ -35,91 +51,272 @@ def osm_reachable(timeout: float = 3) -> bool:
         return False
 
 
+def cached_osm_reachable(max_age: float = 30.0) -> bool:
+    """Avoid hitting OpenStreetMap on every dashboard refresh."""
+    now = time.time()
+    with _internet_lock:
+        if now - _internet_cache["at"] < max_age:
+            return bool(_internet_cache["ok"])
+    ok = osm_reachable()
+    with _internet_lock:
+        _internet_cache["at"] = time.time()
+        _internet_cache["ok"] = ok
+    return ok
+
+
+def basemap_kind(pmtiles_path: Optional[Path] = None) -> str:
+    """``pmtiles`` when a local archive is on disk, otherwise the public fallback."""
+    path = Path(pmtiles_path) if pmtiles_path is not None else MAP_PMTILES_PATH
+    try:
+        if path.is_file() and path.stat().st_size > 0:
+            return "pmtiles"
+    except OSError:
+        return "openfreemap"
+    return "openfreemap"
+
+
+def live_state(db: Database, position_cache, internet_ok: bool, basemap: str) -> dict:
+    """JSON body for the map and the table. Values are plain data, not HTML."""
+    stats = db.get_gateway_status_stats()
+    aliases = db.get_reporter_aliases()
+    notes = []
+    for note in db.get_recent_notes(limit=100):
+        notes.append(
+            {
+                "queue_id": note.get("local_queue_id") or "",
+                "created_at": str(note.get("created_at") or ""),
+                "status": note.get("status") or "",
+                "node_id": note.get("node_id") or "",
+                "alias": note.get("reporter_alias") or "",
+                "text": note.get("text_original") or "",
+                "lat": note.get("lat"),
+                "lon": note.get("lon"),
+                "url": note.get("osm_note_url") or "",
+                "error": note.get("last_error") or "",
+            }
+        )
+    trails = []
+    if position_cache is not None:
+        for trail in position_cache.trail_snapshot():
+            node_id = trail["node_id"]
+            trails.append(
+                {
+                    "node_id": node_id,
+                    "alias": aliases.get(node_id, ""),
+                    "points": trail["points"],
+                }
+            )
+    return {
+        "internet_ok": internet_ok,
+        "basemap": basemap,
+        "stats": {
+            "pending": int(stats["pending"]),
+            "sent": int(stats["sent"]),
+            "failed": int(stats.get("failed") or 0),
+            "created_today": int(stats["created_today"]),
+            "sent_today": int(stats["sent_today"]),
+        },
+        "notes": notes,
+        "trails": trails,
+    }
+
+
 def render_dashboard(db: Database, internet_ok: bool) -> str:
     """HTML snapshot of the local queue. Every dynamic value is escaped."""
-    stats = db.get_gateway_status_stats()
-    notes = db.get_recent_notes(limit=50)
+    state = live_state(db, None, internet_ok, "openfreemap")
+    stats = state["stats"]
     internet = (
-        '<p class="ok">Internet: conectado a OpenStreetMap</p>'
+        '<p id="net" class="ok">Internet: conectado a OpenStreetMap</p>'
         if internet_ok
-        else '<p class="bad">Internet: sin conexión. Las notas nuevas se encolan.</p>'
+        else '<p id="net" class="bad">Internet: sin conexión. Las notas nuevas se encolan.</p>'
     )
     rows = []
-    for note in notes:
-        status = note.get("status") or ""
-        label = _STATUS_LABELS.get(status, status)
-        url = note.get("osm_note_url") or ""
+    for note in state["notes"][:50]:
+        label = _STATUS_LABELS.get(note["status"], note["status"])
+        url = note["url"]
         if url:
             link = f'<a href="{html.escape(url, quote=True)}">{html.escape(url)}</a>'
         else:
             link = "—"
+        alias = note["alias"] or "—"
         rows.append(
             "<tr>"
-            f"<td>{html.escape(str(note.get('local_queue_id') or ''))}</td>"
-            f"<td>{html.escape(str(note.get('created_at') or ''))}</td>"
+            f"<td>{html.escape(note['queue_id'])}</td>"
+            f"<td>{html.escape(note['created_at'])}</td>"
             f"<td>{html.escape(label)}</td>"
-            f"<td>{html.escape(str(note.get('node_id') or ''))}</td>"
-            f"<td>{html.escape(str(note.get('text_original') or ''))}</td>"
+            f"<td>{html.escape(alias)}</td>"
+            f"<td>{html.escape(note['node_id'])}</td>"
+            f"<td>{html.escape(note['text'])}</td>"
             f"<td>{link}</td>"
             "</tr>"
         )
-    body_rows = "\n".join(rows) if rows else "<tr><td colspan='6'>No hay notas.</td></tr>"
+    body_rows = "\n".join(rows) if rows else "<tr><td colspan='7'>No hay notas.</td></tr>"
     return f"""<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="refresh" content="5">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OSM Mesh Notes</title>
-<style>
-body {{ font-family: sans-serif; margin: 1.5rem; color: #1a1a1a; }}
-.ok {{ color: #146c36; font-weight: 600; }}
-.bad {{ color: #8a1f1f; font-weight: 600; }}
-table {{ border-collapse: collapse; width: 100%; }}
-td, th {{ border-bottom: 1px solid #ccc; text-align: left; padding: 0.35rem; vertical-align: top; }}
-</style>
+<link rel="stylesheet" href="/static/maplibre-gl.css">
+<link rel="stylesheet" href="/static/dashboard.css">
 </head>
 <body>
-<h1>Puesto — notas de la malla</h1>
+<h1>Puesto — notas y posiciones</h1>
 {internet}
-<p>En cola: {int(stats["pending"])}
+<p id="stats">En cola: {int(stats["pending"])}
 · Publicadas: {int(stats["sent"])}
-· Fallidas: {int(stats.get("failed", 0))}
+· Fallidas: {int(stats["failed"])}
 · Hoy: {int(stats["created_today"])} creadas / {int(stats["sent_today"])} enviadas</p>
+<div class="toolbar">
+  <button type="button" id="win-1h" class="on">Rastro: 1 h</button>
+  <button type="button" id="win-6h">Rastro: 6 h</button>
+  <span class="hint">El rastro se pierde si se reinicia el gateway. La última posición de cada radio no.</span>
+</div>
+<div id="map"></div>
+<p class="legend">Círculo tenue: última posición oída. Halo: precisión que reportó el radio.
+Línea: camino en memoria. Tramo rojo: salto de 500 m o más en menos de 2 min.
+Punto sólido: nota. <a href="https://openmaptiles.org/">© OpenMapTiles</a>
+<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></p>
 <table>
 <thead>
-<tr><th>Cola</th><th>Creada (UTC)</th><th>Estado</th><th>Nodo</th><th>Texto</th><th>OSM</th></tr>
+<tr><th>Cola</th><th>Creada (UTC)</th><th>Estado</th><th>Equipo</th><th>Nodo</th><th>Texto</th><th>OSM</th></tr>
 </thead>
-<tbody>
+<tbody id="notes">
 {body_rows}
 </tbody>
 </table>
 <p>Solo lectura. Este tablero no publica ni reintenta notas. Para reintentar una fallida, desde el radio: #osmretry.</p>
+<script src="/static/maplibre-gl.js"></script>
+<script src="/static/pmtiles.js"></script>
+<script src="/static/dashboard.js"></script>
 </body>
 </html>
 """
 
 
-def _make_handler(db: Database):
+def parse_byte_range(header: str, size: int) -> Optional[tuple]:
+    """Single ``bytes=start-end`` range, or None when it cannot be served."""
+    if size <= 0 or not header or not header.startswith("bytes="):
+        return None
+    spec = header[6:].split(",", 1)[0].strip()
+    if "-" not in spec:
+        return None
+    start_s, end_s = spec.split("-", 1)
+    try:
+        if start_s == "":
+            length = int(end_s)
+            if length <= 0:
+                return None
+            start = max(0, size - length)
+            end = size - 1
+        else:
+            start = int(start_s)
+            end = int(end_s) if end_s else size - 1
+    except ValueError:
+        return None
+    if start < 0 or start >= size or end < start:
+        return None
+    return start, min(end, size - 1)
+
+
+def _make_handler(db: Database, position_cache=None, pmtiles_path: Optional[Path] = None):
+    tiles = Path(pmtiles_path) if pmtiles_path is not None else MAP_PMTILES_PATH
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802
             path = self.path.split("?", 1)[0]
-            if path not in ("/", "/index.html"):
+            if path in ("/", "/index.html"):
+                page = render_dashboard(db, cached_osm_reachable()).encode("utf-8")
+                self._send_bytes(200, "text/html; charset=utf-8", page, cache="no-store")
+                return
+            if path == "/api/live":
+                body = json.dumps(
+                    live_state(db, position_cache, cached_osm_reachable(), basemap_kind(tiles)),
+                    ensure_ascii=False,
+                ).encode("utf-8")
+                self._send_bytes(200, "application/json; charset=utf-8", body, cache="no-store")
+                return
+            if path == _PMTILES_URL:
+                self._send_pmtiles()
+                return
+            if path.startswith("/static/"):
+                name = path[len("/static/") :]
+                content_type = _STATIC_TYPES.get(name)
+                file_path = STATIC_DIR / name if content_type else None
+                if content_type and file_path is not None and file_path.is_file():
+                    self._send_bytes(
+                        200,
+                        content_type,
+                        file_path.read_bytes(),
+                        cache="public, max-age=86400",
+                    )
+                    return
+            self.send_error(404)
+
+        def do_HEAD(self):  # noqa: N802
+            path = self.path.split("?", 1)[0]
+            if path != _PMTILES_URL or not tiles.is_file():
                 self.send_error(404)
                 return
-            page = render_dashboard(db, osm_reachable()).encode("utf-8")
+            size = tiles.stat().st_size
             self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(page)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Type", "application/vnd.pmtiles")
+            self.send_header("Content-Length", str(size))
+            self.send_header("Accept-Ranges", "bytes")
             self.end_headers()
-            self.wfile.write(page)
 
         def do_POST(self):  # noqa: N802
             self.send_error(405)
 
+        def _send_pmtiles(self):
+            if not tiles.is_file():
+                self.send_error(404)
+                return
+            size = tiles.stat().st_size
+            byte_range = parse_byte_range(self.headers.get("Range", ""), size)
+            if self.headers.get("Range") and byte_range is None:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.end_headers()
+                return
+            if byte_range is None:
+                start, end = 0, size - 1
+                status = 200
+            else:
+                start, end = byte_range
+                status = 206
+            length = end - start + 1
+            self.send_response(status)
+            self.send_header("Content-Type", "application/vnd.pmtiles")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(length))
+            if status == 206:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            self.send_header("Cache-Control", "public, max-age=3600")
+            self.end_headers()
+            with tiles.open("rb") as handle:
+                handle.seek(start)
+                remaining = length
+                while remaining > 0:
+                    chunk = handle.read(min(remaining, 64 * 1024))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
+
+        def _send_bytes(self, status: int, content_type: str, payload: bytes, cache: str):
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Cache-Control", cache)
+            self.end_headers()
+            self.wfile.write(payload)
+
         def log_message(self, fmt: str, *args):
-            logger.info("dashboard " + fmt, *args)
+            message = fmt % args if args else fmt
+            if "/maps/" in message or "/static/" in message or "/api/live" in message:
+                return
+            logger.info("dashboard %s", message)
 
     return Handler
 
@@ -127,8 +324,9 @@ def _make_handler(db: Database):
 class DashboardServer:
     """Daemon HTTP server. A port conflict is logged and does not stop the gateway."""
 
-    def __init__(self, db: Database):
+    def __init__(self, db: Database, position_cache=None):
         self.db = db
+        self.position_cache = position_cache
         self.httpd: Optional[ThreadingHTTPServer] = None
         self.thread: Optional[threading.Thread] = None
 
@@ -137,7 +335,7 @@ class DashboardServer:
             logger.info("Dashboard disabled (DASHBOARD_ENABLED=false)")
             return
         try:
-            handler = _make_handler(self.db)
+            handler = _make_handler(self.db, self.position_cache)
             self.httpd = ThreadingHTTPServer((DASHBOARD_HOST, DASHBOARD_PORT), handler)
         except OSError as exc:
             logger.error(
@@ -153,6 +351,14 @@ class DashboardServer:
         )
         self.thread.start()
         logger.info("Dashboard listening on http://%s:%s/", DASHBOARD_HOST, DASHBOARD_PORT)
+        if MAP_PMTILES_PATH.is_file():
+            logger.info("Dashboard basemap: %s", MAP_PMTILES_PATH)
+        else:
+            logger.info(
+                "Dashboard basemap: no local PMTiles at %s "
+                "(OpenFreeMap if the browser has internet)",
+                MAP_PMTILES_PATH,
+            )
 
     def stop(self):
         if self.httpd is None:

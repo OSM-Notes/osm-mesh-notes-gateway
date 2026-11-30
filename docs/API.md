@@ -30,8 +30,9 @@ Gestión de base de datos SQLite.
 
 #### Métodos Principales
 
-**`create_note(node_id, lat, lon, text_original, text_normalized)`**
+**`create_note(node_id, lat, lon, text_original, text_normalized, reporter_alias=None)`**
 - Crea nueva nota con status 'pending'
+- `reporter_alias` es la copia del `#osmuser` en ese momento
 - Retorna: `local_queue_id` (str) o None
 
 **`get_pending_notes(limit=100)`**

@@ -14,6 +14,7 @@ from .config import (
     OSM_MAX_RETRIES,
     OSM_RATE_LIMIT_SECONDS,
     OSM_RETRY_DELAY_SECONDS,
+    REPORTER_ALIAS_MAX_LEN,
 )
 from .database import Database
 from .i18n import _
@@ -38,6 +39,7 @@ class OSMWorker:
         lon: float,
         text: str,
         locale: Optional[str] = None,
+        reporter_alias: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
         """
         Send note to OSM Notes API with rate limiting.
@@ -62,7 +64,9 @@ class OSMWorker:
             >>> result
             {'id': 12345, 'url': 'https://www.openstreetmap.org/note/12345'}
         """
-        note, _error, _transient = self.post_outcome(lat, lon, text, locale)
+        note, _error, _transient = self.post_outcome(
+            lat, lon, text, locale, reporter_alias=reporter_alias
+        )
         return note
 
     def post_outcome(
@@ -71,13 +75,14 @@ class OSMWorker:
         lon: float,
         text: str,
         locale: Optional[str] = None,
+        reporter_alias: Optional[str] = None,
     ) -> Tuple[Optional[Dict[str, Any]], Optional[str], bool]:
         """POST one note. The rate limit and error fields stay consistent across threads.
 
         Returns ``(note, error_detail, transient)``. ``note`` is set only on success.
         """
         with self._send_lock:
-            return self._post_note(lat, lon, text, locale)
+            return self._post_note(lat, lon, text, locale, reporter_alias=reporter_alias)
 
     def _post_note(
         self,
@@ -85,6 +90,7 @@ class OSMWorker:
         lon: float,
         text: str,
         locale: Optional[str] = None,
+        reporter_alias: Optional[str] = None,
     ) -> Tuple[Optional[Dict[str, Any]], Optional[str], bool]:
         if config.DRY_RUN:
             logger.info(f"[DRY_RUN] Would send note: ({lat}, {lon}) - {text[:50]}...")
@@ -114,6 +120,11 @@ class OSMWorker:
                 "\n\n---\nCreado mediante OSM Mesh Notes Gateway (LoRa mesh → OSM Notes)", locale
             )
             note_text = text + attribution
+            alias = (reporter_alias or "").strip()
+            if re.fullmatch(
+                rf"(?=.*[A-Za-z0-9])[A-Za-z0-9_-]{{1,{REPORTER_ALIAS_MAX_LEN}}}", alias
+            ):
+                note_text += _("\nEquipo: {alias}", locale).format(alias=alias)
 
             # Prepare request
             payload = {
@@ -274,6 +285,7 @@ class OSMWorker:
                         lon=note["lon"],
                         text=note["text_normalized"],
                         locale=user_locale,
+                        reporter_alias=note.get("reporter_alias"),
                     )
                     if result:
                         self.db.update_note_sent(

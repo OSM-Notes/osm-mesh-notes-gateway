@@ -1,0 +1,12 @@
+body { font-family: sans-serif; margin: 1.5rem; color: #1a1a1a; }
+.ok { color: #146c36; font-weight: 600; }
+.bad { color: #8a1f1f; font-weight: 600; }
+table { border-collapse: collapse; width: 100%; }
+td, th { border-bottom: 1px solid #ccc; text-align: left; padding: 0.35rem; vertical-align: top; }
+#map { height: 60vh; min-height: 280px; border: 1px solid #ccc; margin: 0.5rem 0; }
+.toolbar { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.toolbar button { font: inherit; padding: 0.3rem 0.7rem; }
+.toolbar button.on { background: #14375a; color: #fff; border-color: #14375a; }
+.hint, .legend { color: #444; font-size: 0.9rem; }
+.maplibregl-popup-content { font: 14px sans-serif; max-width: 280px; }
+.maplibregl-popup-content p { margin: 0.3rem 0; }

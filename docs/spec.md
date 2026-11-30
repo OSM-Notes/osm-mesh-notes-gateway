@@ -175,12 +175,15 @@ Todas las respuestas de comandos van por **DM**.
 | `#osmqueue` | Cola total y del nodo |
 | `#osmnodes` | Nodos conocidos en cache GPS (máx. 20 listados) |
 | `#osmlang [es\|en]` | Ver/cambiar idioma del nodo |
+| `#osmuser [nombre]` | Ver, fijar o borrar un alias corto. Opcional. No es una cuenta de OSM |
 
 Variantes de nota: `#osmnote`, `#osmnotes`, `#osm-note`, `#osm-notes`, `#osm_note`, `#osm_notes` (word boundary; `#osmnotetest` no cuenta).
 
 Atajos de texto, solo si la primera palabra (o las primeras) coincide: `derrumbe`, `via cerrada`, `puente danado`, `inundacion`, `escombros`, `punto de agua` (y el equivalente en inglés: `landslide`, `road closed`, `damaged bridge`, `flood`, `debris`, `water point`). `Puente agrietado` no es atajo: no empieza por `puente danado`. Se sustituyen por una frase fija en el idioma del nodo y se conserva el resto. Un texto que no empieza por un atajo no cambia. La frase más el detalle no puede pasar de 200 caracteres.
 
 `#osmretry` sin id reencola todas las `failed` de ese nodo. Con id, solo esa. Otro nodo recibe rechazo. La fila vuelve a `pending`, se borra `last_error` y `notified_failed` queda en 0.
+
+`#osmuser` sin argumento muestra el alias. `#osmuser -` lo borra. `#osmuser AngocA` lo fija: 1–16 caracteres, al menos uno alfanumérico, solo letras, números, `_` y `-`. La respuesta dice que ese texto se añadirá a las notas OSM, que son públicas. El valor queda en `user_preferences` y se copia a `notes.reporter_alias` al crear cada nota. Cambiarlo después no reescribe notas ya creadas. Sin alias, el texto de la nota no lleva nombre.
 
 Reglas:
 - Solo hashtag sin texto → rechazo “falta texto”
@@ -202,7 +205,7 @@ Los textos exactos viven en `commands.py` + gettext (`locale/`). Decisiones de p
 - En ACKs de éxito/cola/duplicado, el aviso se muestra cada 5 notas del nodo (`total % 5 == 0`), no en todos los mensajes, para ahorrar bytes LoRa.
 - GPS viejo: mensaje indica **>2 min** (alineado con `POS_MAX=120`).
 - ACK de éxito puede incluir línea `📍 Ubicación: …` vía Nominatim si hay red.
-- Notas OSM incluyen atribución del proyecto al final del texto.
+- Notas OSM incluyen atribución del proyecto al final del texto. Si la nota tiene `reporter_alias`, el POST añade una línea `Equipo: …` después. El alias se valida otra vez al enviar; un valor que no cumple el formato no se escribe.
 - Mensajes largos se parten en varias DMs (`notifications.split_long_message`).
 
 ### 10.1 Flujos `#osmnote`
@@ -223,7 +226,7 @@ Si el envío **inmediato** ya envió ACK de éxito, se marca `notified_sent = 1`
 
 Anti-spam (máx. 3 / minuto / nodo; si se pasa, un resumen que pide `#osmlist`) solo en estas notificaciones Q→Note y en el aviso de reintentos agotados.
 
-Las respuestas de `#osmhelp`, `#osmstatus`, `#osmcount`, `#osmlist`, `#osmqueue`, `#osmnodes`, `#osmlang` y los ACK o rechazos del `#osmnote` que el usuario acaba de enviar salen siempre.
+Las respuestas de `#osmhelp`, `#osmstatus`, `#osmcount`, `#osmlist`, `#osmqueue`, `#osmnodes`, `#osmlang`, `#osmuser` y los ACK o rechazos del `#osmnote` que el usuario acaba de enviar salen siempre.
 
 ---
 
@@ -233,7 +236,7 @@ Ruta por defecto: `/var/lib/lora-osmnotes/gateway.db` (`DATA_DIR`).
 
 ### 11.1 Tabla `notes`
 
-Campos: `id`, `local_queue_id` (`Q-0001`), `node_id`, `created_at` (UTC), `lat`, `lon`, `text_original`, `text_normalized`, `status` (`pending`|`sending`|`sent`|`failed`), `osm_note_id`, `osm_note_url`, `sent_at`, `last_error`, `notified_sent`, `notified_failed`.
+Campos: `id`, `local_queue_id` (`Q-0001`), `node_id`, `created_at` (UTC), `lat`, `lon`, `text_original`, `text_normalized`, `status` (`pending`|`sending`|`sent`|`failed`), `osm_note_id`, `osm_note_url`, `sent_at`, `last_error`, `notified_sent`, `notified_failed`, `reporter_alias` (copia del alias al crear la nota; vacío si no había).
 
 `sending` es el reclamo atómico de un POST en curso. El envío inmediato y el worker solo envían si ese UPDATE cambia una fila. Al arrancar el proceso, las filas que quedaron en `sending` vuelven a `pending`.
 
@@ -243,8 +246,8 @@ PRAGMAs: `WAL`, `synchronous=FULL`.
 
 ### 11.2 Otras tablas
 
-- `position_cache`: GPS persistente por nodo
-- `user_preferences`: idioma por `node_id`
+- `position_cache`: última posición GPS por nodo. El rastro de las últimas `POSITION_TRAIL_SECONDS` (6 h) vive solo en memoria del proceso, para el mapa. No se escribe en la SD y se pierde al reiniciar. Un desplazamiento de al menos `POSITION_JUMP_MIN_METERS` (500 m) en como máximo `POSITION_JUMP_MAX_SECONDS` (120 s) se marca como salto en ese rastro. No rechaza la nota.
+- `user_preferences`: idioma y alias opcional por `node_id`
 - `system_state`: broadcast diario, reloj de pared de arranque (`startup_timestamp`)
 
 ---
@@ -285,8 +288,8 @@ Timezone por defecto: `America/Bogota` (`TZ`).
 - Automatismos solo con hashtags
 - Comandos informativos y ACKs solo por DM
 - Nombre de nodo gateway recomendado: `osm-notes-bot`
-- No almacenar PII deliberadamente; las notas OSM son públicas
-- El tablero HTML (`DASHBOARD_ENABLED`, puerto `DASHBOARD_PORT` 8080) es solo lectura en la LAN. No crea ni reintenta notas. No exponer ese puerto a Internet
+- No almacenar PII deliberadamente; las notas OSM son públicas. El alias de `#osmuser` es la excepción voluntaria: quien lo fija recibe un aviso de que saldrá en la nota. No es el usuario de la cuenta OAuth.
+- El tablero HTML (`DASHBOARD_ENABLED`, puerto `DASHBOARD_PORT` 8080) es solo lectura en la LAN. No crea ni reintenta notas. No exponer ese puerto a Internet. Muestra la lista, las notas en el mapa y el rastro en memoria. Si existe el archivo `MAP_PMTILES_PATH` (por defecto `DATA_DIR/maps/area.pmtiles`, esquema OpenMapTiles), lo sirve con rangos HTTP. Si no existe, el navegador puede usar OpenFreeMap cuando tiene red. El procedimiento para generar ese archivo está en `docs/manuals/admin.html`.
 
 ---
 
@@ -333,3 +336,7 @@ Cambios relevantes respecto al MVP inicial:
 | `USER_RATE_LIMIT_MAX_MESSAGES` | 5 / 60 s |
 | `NOTIFICATION_ANTI_SPAM_MAX` | 3 / 60 s |
 | `LANGUAGE` default | `es` |
+| `POSITION_TRAIL_SECONDS` | 21600 (6 h, solo memoria) |
+| `POSITION_JUMP_MIN_METERS` | 500 |
+| `POSITION_JUMP_MAX_SECONDS` | 120 |
+| `REPORTER_ALIAS_MAX_LEN` | 16 |

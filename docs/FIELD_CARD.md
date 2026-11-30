@@ -41,11 +41,12 @@ Si una nota quedó fallida: `#osmretry` o `#osmretry Q-0001`.
 | `#osmstatus` | Estado del gateway (Internet, cola, enviadas hoy, último envío) |
 | `#osmlist` | Tus últimas notas |
 | `#osmlang es` / `#osmlang en` | Idioma |
+| `#osmuser AngocA` | Alias corto en la nota (opcional). No es tu usuario de OSM. La respuesta avisa que la nota es pública. `#osmuser -` lo quita |
 
 ### No uses esto para
 
 - Emergencias médicas o rescate
-- Datos personales (nombres, teléfonos, direcciones de casa)
+- Datos personales (nombre completo, teléfonos, direcciones de casa). Un alias de `#osmuser` es la excepción, y queda escrito en la nota |
 - Información de menores o sobrevivientes identificables
 
 Las notas en OpenStreetMap son **públicas**. El canal de radio puede ser escuchado por otros.
@@ -72,7 +73,7 @@ Shortcuts: `landslide`, `road closed`, `damaged bridge`, `flood`, `debris`, `wat
 
 ### Useful commands
 
-`#osmhelp` · `#osmstatus` · `#osmlist` · `#osmlang en`
+`#osmhelp` · `#osmstatus` · `#osmlist` · `#osmlang en` · `#osmuser Name` (optional; it is published on the note)
 
 ### Do not use for
 

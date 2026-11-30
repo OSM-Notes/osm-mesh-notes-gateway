@@ -69,7 +69,8 @@ class Database:
                     sent_at TIMESTAMP,
                     last_error TEXT,
                     notified_sent INTEGER DEFAULT 0,
-                    notified_failed INTEGER DEFAULT 0
+                    notified_failed INTEGER DEFAULT 0,
+                    reporter_alias TEXT
                 )
             """)
             note_columns = {
@@ -77,6 +78,8 @@ class Database:
             }
             if "notified_failed" not in note_columns:
                 conn.execute("ALTER TABLE notes ADD COLUMN notified_failed INTEGER DEFAULT 0")
+            if "reporter_alias" not in note_columns:
+                conn.execute("ALTER TABLE notes ADD COLUMN reporter_alias TEXT")
             # Rows that already burned the permanent retry budget were left pending.
             exhausted = f"(intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES})"
             conn.execute(
@@ -109,9 +112,16 @@ class Database:
                 CREATE TABLE IF NOT EXISTS user_preferences (
                     node_id TEXT PRIMARY KEY,
                     language TEXT DEFAULT 'es',
+                    reporter_alias TEXT,
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """)
+            preference_columns = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(user_preferences)").fetchall()
+            }
+            if "reporter_alias" not in preference_columns:
+                conn.execute("ALTER TABLE user_preferences ADD COLUMN reporter_alias TEXT")
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS system_state (
                     key TEXT PRIMARY KEY,
@@ -170,6 +180,7 @@ class Database:
         lon: float,
         text_original: str,
         text_normalized: str,
+        reporter_alias: Optional[str] = None,
     ) -> Optional[str]:
         """
         Create a new note in the database.
@@ -180,6 +191,7 @@ class Database:
             lon: Longitude coordinate
             text_original: Original message text
             text_normalized: Normalized text for deduplication
+            reporter_alias: Team label copied onto this note, if the node set one
 
         Returns:
             local_queue_id (e.g., "Q-0001") if successful, None on error
@@ -199,8 +211,8 @@ class Database:
                     """
                     INSERT INTO notes (
                         local_queue_id, node_id, created_at, lat, lon,
-                        text_original, text_normalized, status
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
+                        text_original, text_normalized, status, reporter_alias
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
                 """,
                     (
                         local_queue_id,
@@ -210,6 +222,7 @@ class Database:
                         lon,
                         text_original,
                         text_normalized,
+                        reporter_alias,
                     ),
                 )
                 conn.commit()
@@ -225,8 +238,8 @@ class Database:
                     """
                     INSERT INTO notes (
                         local_queue_id, node_id, created_at, lat, lon,
-                        text_original, text_normalized, status
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
+                        text_original, text_normalized, status, reporter_alias
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
                 """,
                     (
                         local_queue_id,
@@ -236,6 +249,7 @@ class Database:
                         lon,
                         text_original,
                         text_normalized,
+                        reporter_alias,
                     ),
                 )
                 conn.commit()
@@ -805,6 +819,46 @@ class Database:
             )
             conn.commit()
             return True
+
+    def get_reporter_alias(self, node_id: str) -> Optional[str]:
+        """Team label for this node, or None when unset."""
+        with self._get_connection() as conn:
+            cursor = conn.execute(
+                """
+                SELECT reporter_alias FROM user_preferences
+                WHERE node_id = ?
+            """,
+                (node_id,),
+            )
+            row = cursor.fetchone()
+            if not row:
+                return None
+            alias = row["reporter_alias"]
+            return alias or None
+
+    def set_reporter_alias(self, node_id: str, alias: Optional[str]) -> None:
+        """Store or clear the team label. Does not change the node's language."""
+        with self._get_connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO user_preferences (node_id, language, reporter_alias, updated_at)
+                VALUES (?, 'es', ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(node_id) DO UPDATE SET
+                    reporter_alias = excluded.reporter_alias,
+                    updated_at = CURRENT_TIMESTAMP
+            """,
+                (node_id, alias),
+            )
+            conn.commit()
+
+    def get_reporter_aliases(self) -> Dict[str, str]:
+        """node_id → team label for every node that set one."""
+        with self._get_connection() as conn:
+            cursor = conn.execute("""
+                SELECT node_id, reporter_alias FROM user_preferences
+                WHERE reporter_alias IS NOT NULL AND reporter_alias != ''
+            """)
+            return {row["node_id"]: row["reporter_alias"] for row in cursor.fetchall()}
 
     def get_last_broadcast_date(self) -> Optional[str]:
         """Get the date of the last broadcast (YYYY-MM-DD format)."""

@@ -69,6 +69,18 @@ DASHBOARD_ENABLED = os.getenv("DASHBOARD_ENABLED", "true").lower() == "true"
 DASHBOARD_HOST = os.getenv("DASHBOARD_HOST", "0.0.0.0")
 DASHBOARD_PORT = int(os.getenv("DASHBOARD_PORT", "8080"))
 
+# Local vector tiles for the dashboard. Missing file: the browser may use OpenFreeMap.
+MAP_PMTILES_PATH = Path(os.getenv("MAP_PMTILES_PATH", str(DATA_DIR / "maps" / "area.pmtiles")))
+
+# In-memory track for the dashboard. Not written to SQLite. Lost on process restart.
+POSITION_TRAIL_SECONDS = 6 * 60 * 60
+# A fix this far, this soon, is drawn as a jump. It does not reject the note.
+POSITION_JUMP_MIN_METERS = 500.0
+POSITION_JUMP_MAX_SECONDS = 120.0
+
+# Optional public label copied onto the OSM note. Not an OSM account name.
+REPORTER_ALIAS_MAX_LEN = 16
+
 # Logging
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 

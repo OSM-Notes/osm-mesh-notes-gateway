@@ -14,6 +14,7 @@ from .config import (
     MESHTASTIC_MAX_MESSAGE_LENGTH,
     POS_GOOD,
     POS_MAX,
+    REPORTER_ALIAS_MAX_LEN,
 )
 from .database import Database
 from .geocoding import GeocodingService
@@ -22,6 +23,16 @@ from .position_cache import PositionCache
 from .rate_limiter import RateLimiter
 
 logger = logging.getLogger(__name__)
+
+_ALIAS_RE = re.compile(rf"^(?=.*[A-Za-z0-9])[A-Za-z0-9_-]{{1,{REPORTER_ALIAS_MAX_LEN}}}$")
+
+
+def _invalid_alias(locale: Optional[str]) -> str:
+    return _(
+        "❌ Nombre inválido. Usa hasta 16 caracteres: letras, números, _ o -. "
+        "Ejemplo: #osmuser AngocA",
+        locale,
+    )
 
 
 # Message template functions (translated)
@@ -141,7 +152,8 @@ def MSG_HELP(locale: Optional[str] = None):
         + _("• #osmnodes - Listar nodos en la red\n", locale)
         + _("• #osmhelp - Esta ayuda\n", locale)
         + _("• #osmmorehelp - Ayuda extendida con detalles\n\n", locale)
-        + _("• #osmlang [es|en] - Cambiar idioma / Change language\n\n", locale)
+        + _("• #osmlang [es|en] - Cambiar idioma / Change language\n", locale)
+        + _("• #osmuser [nombre] - Nombre corto del equipo en la nota\n\n", locale)
         + _("💡 Consejo: Configura #osmnote en Quick Chat.\n", locale)
         + _("Mensajes → menú (3 puntos) → Quick Chat → #osmnote\n", locale)
         + _("Desactiva 'Instantly send' para que quede 'Append to message'.\n\n", locale)
@@ -206,6 +218,13 @@ def MSG_MORE_HELP(locale: Optional[str] = None):
         + _("Cambia el idioma de los mensajes.\n", locale)
         + _("• Sin parámetro: muestra idioma actual\n", locale)
         + _("• Con parámetro: cambia idioma (es=Español, en=English)\n\n", locale)
+        + _("👤 #osmuser [nombre]\n", locale)
+        + _("Nombre corto (máximo 16) que se añade a tus notas OSM.\n", locale)
+        + _("No es tu usuario de OpenStreetMap. Es opcional.\n", locale)
+        + _("• Sin parámetro: muestra el nombre actual\n", locale)
+        + _("• #osmuser - lo borra\n", locale)
+        + _("• Ejemplo: #osmuser AngocA\n", locale)
+        + _("Al fijarlo, el puesto avisa que saldrá en la nota pública.\n\n", locale)
         + _("💡 Quick Chat (para facilitar #osmnote desde la app):\n", locale)
         + _("1. Abre la pantalla de mensajes (Conversations)\n", locale)
         + _("2. Toca el menú (3 puntos) arriba a la derecha\n", locale)
@@ -402,6 +421,9 @@ class CommandProcessor:
 
         if text_lower.startswith("#osmlang"):
             return self._handle_lang(node_id, text, user_lang)
+
+        if text_lower == "#osmuser" or text_lower.startswith("#osmuser "):
+            return self._handle_user(node_id, text, user_lang)
 
         if text_lower == "#osmstatus":
             return self._handle_status(node_id, user_lang)
@@ -757,6 +779,38 @@ class CommandProcessor:
             lang=lang_display
         )
 
+    def _handle_user(
+        self, node_id: str, text: str, locale: Optional[str] = None
+    ) -> Tuple[str, str]:
+        """Handle #osmuser. The label is optional and is copied onto later notes."""
+        parts = text.split()
+        if len(parts) == 1:
+            current = self.db.get_reporter_alias(node_id)
+            if current:
+                return "osmuser", _("ℹ️ Equipo actual: {alias}", locale).format(alias=current)
+            return "osmuser", _(
+                "ℹ️ Sin equipo. Envía #osmuser Nombre "
+                "(máx. 16: letras, números, _ o -). Si lo fijas, saldrá en la nota pública.",
+                locale,
+            )
+
+        if len(parts) != 2:
+            return "osmuser", _invalid_alias(locale)
+        token = parts[1]
+        if token == "-":
+            self.db.set_reporter_alias(node_id, None)
+            return "osmuser", _("✅ Equipo borrado. Las notas nuevas no llevarán nombre.", locale)
+        if not _ALIAS_RE.fullmatch(token):
+            return "osmuser", _invalid_alias(locale)
+
+        alias = token
+        self.db.set_reporter_alias(node_id, alias)
+        return "osmuser", _(
+            "✅ Equipo: {alias}\n"
+            "Ese nombre se añadirá a las notas de OpenStreetMap. Son públicas y permanecen.",
+            locale,
+        ).format(alias=alias)
+
     def _reject_recent_start(
         self, device_uptime: Optional[float], locale: Optional[str]
     ) -> Optional[Tuple[str, str]]:
@@ -917,6 +971,7 @@ class CommandProcessor:
             lon=position.lon,
             text_original=text,
             text_normalized=text_normalized,
+            reporter_alias=self.db.get_reporter_alias(node_id),
         )
 
         if not local_queue_id:

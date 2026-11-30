@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `#osmuser` sets an optional 16-character team label. It is snapshotted onto each new note and appended after the project attribution. It is not an OSM account name. The reply warns that the label is published.
+- Dashboard map: notes, a 6-hour in-memory position track (not written to SQLite), and a local OpenMapTiles PMTiles archive when `MAP_PMTILES_PATH` exists. OpenFreeMap is the browser fallback. Admin steps are in `docs/manuals/admin.html`.
 - `AGENTS.md` — short maintainer/agent contract (closed decisions, module map, verification).
 - Report shortcuts (`#osmnote derrumbe` and five other field phrases) expand to a canonical sentence and keep any extra words.
 - GPS accuracy from Meshtastic `precision_bits`, HDOP, or PDOP rejects a fix worse than `GPS_PRECISION_MAX_METERS` (default 100). Packets without those fields are unchanged.

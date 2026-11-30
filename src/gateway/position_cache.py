@@ -1,11 +1,23 @@
-"""GPS position cache with persistence."""
+"""GPS position cache with persistence.
+
+The latest fix per node is stored in SQLite. The recent track used by the
+dashboard stays in memory and is dropped when the process stops.
+"""
 
 import logging
+import math
+import threading
 import time
+from collections import deque
 from dataclasses import dataclass
-from typing import Dict, Optional
+from typing import Deque, Dict, List, Optional
 
-from .config import DB_PATH
+from .config import (
+    DB_PATH,
+    POSITION_JUMP_MAX_SECONDS,
+    POSITION_JUMP_MIN_METERS,
+    POSITION_TRAIL_SECONDS,
+)
 from .database import Database
 
 logger = logging.getLogger(__name__)
@@ -73,6 +85,28 @@ class Position:
     precision_m: Optional[float] = None
 
 
+@dataclass
+class TrailPoint:
+    """One heard fix. ``jump`` means it landed too far, too soon."""
+
+    lat: float
+    lon: float
+    received_at: float
+    precision_m: Optional[float]
+    jump: bool
+
+
+def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Distance in meters between two WGS84 points."""
+    radius = 6_371_000.0
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+    return 2 * radius * math.asin(min(1.0, math.sqrt(a)))
+
+
 class PositionCache:
     """
     GPS position cache with SQLite persistence.
@@ -93,6 +127,8 @@ class PositionCache:
 
     def __init__(self, db: Optional[Database] = None):
         self.positions: Dict[str, Position] = {}
+        self._trail: Dict[str, Deque[TrailPoint]] = {}
+        self._trail_lock = threading.Lock()
         self.db = db or Database(db_path=DB_PATH)
 
         # Load positions from database on startup
@@ -144,6 +180,8 @@ class PositionCache:
             )
             seen_count = 1
 
+        self._append_trail(node_id, lat, lon, now, precision_m)
+
         # Persist to database
         try:
             self.db.save_position(node_id, lat, lon, now, seen_count, precision_m=precision_m)
@@ -187,4 +225,68 @@ class PositionCache:
     def clear(self):
         """Clear all positions (both memory and database)."""
         self.positions.clear()
+        with self._trail_lock:
+            self._trail.clear()
         # Note: We don't clear database positions as they may be useful after restart
+
+    def _append_trail(
+        self,
+        node_id: str,
+        lat: float,
+        lon: float,
+        now: float,
+        precision_m: Optional[float],
+    ):
+        """Remember this fix for the map. Nothing here is written to SQLite."""
+        cutoff = now - POSITION_TRAIL_SECONDS
+        with self._trail_lock:
+            points = self._trail.setdefault(node_id, deque())
+            while points and points[0].received_at < cutoff:
+                points.popleft()
+            jump = False
+            if points:
+                previous = points[-1]
+                elapsed = now - previous.received_at
+                if 0 <= elapsed <= POSITION_JUMP_MAX_SECONDS:
+                    distance = haversine_m(previous.lat, previous.lon, lat, lon)
+                    jump = distance >= POSITION_JUMP_MIN_METERS
+            points.append(
+                TrailPoint(
+                    lat=lat,
+                    lon=lon,
+                    received_at=now,
+                    precision_m=precision_m,
+                    jump=jump,
+                )
+            )
+
+    def trail_snapshot(self) -> List[Dict]:
+        """Copy of the in-memory tracks, without points older than the window."""
+        cutoff = time.time() - POSITION_TRAIL_SECONDS
+        snapshot: List[Dict] = []
+        with self._trail_lock:
+            stale = []
+            for node_id, points in self._trail.items():
+                while points and points[0].received_at < cutoff:
+                    points.popleft()
+                if not points:
+                    stale.append(node_id)
+                    continue
+                snapshot.append(
+                    {
+                        "node_id": node_id,
+                        "points": [
+                            {
+                                "lat": point.lat,
+                                "lon": point.lon,
+                                "received_at": point.received_at,
+                                "precision_m": point.precision_m,
+                                "jump": point.jump,
+                            }
+                            for point in points
+                        ],
+                    }
+                )
+            for node_id in stale:
+                del self._trail[node_id]
+        return snapshot

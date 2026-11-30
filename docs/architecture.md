@@ -33,7 +33,7 @@ Comunicación real vía `meshtastic.serial_interface` + pubsub:
 
 ### 2. PositionCache (`position_cache.py`)
 
-Cache en memoria + tabla `position_cache`. La edad (`get_age`) usa `received_at` del último POSITION. No debe refrescarse al reutilizar coordenadas en un texto.
+Cache en memoria + tabla `position_cache` (última posición por nodo). La edad (`get_age`) usa `received_at` del último POSITION. No debe refrescarse al reutilizar coordenadas en un texto. El rastro de 6 h para el mapa es otra lista, solo en memoria: no se escribe en SQLite y desaparece al reiniciar.
 
 ### 3. CommandProcessor (`commands.py`)
 
@@ -41,7 +41,7 @@ Hashtags, GPS, dedupe, rate limit, i18n. Ver lista completa en `spec.md` §9.
 
 ### 4. Database (`database.py`)
 
-SQLite con WAL + `synchronous=FULL`. Tablas: `notes`, `position_cache`, `user_preferences`, `system_state`.
+SQLite con WAL + `synchronous=FULL`. Tablas: `notes` (con `reporter_alias` copiado al crear), `position_cache`, `user_preferences` (idioma y alias), `system_state`. El tablero HTTP lee esas tablas y el rastro en memoria. Si hay un archivo PMTiles de OpenMapTiles, lo sirve en `/maps/area.pmtiles`.
 
 ### 5. OSMWorker (`osm_worker.py`)
 

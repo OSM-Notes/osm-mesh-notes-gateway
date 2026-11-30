@@ -269,7 +269,9 @@ Comprobación, con la Pi a mano la primera vez: `wdctl` muestra el dispositivo. 
 
 ### Tablero en el puesto
 
-Con el servicio en marcha, en la red local: `http://<ip-de-la-pi>:8080/`. Muestra notas llegadas, en cola, publicadas (con enlace OSM) y si OpenStreetMap responde. Es solo lectura. `DASHBOARD_ENABLED=false` lo apaga. No abras el puerto 8080 hacia Internet.
+Con el servicio en marcha, en la red local: `http://<ip-de-la-pi>:8080/`. Muestra notas llegadas, en cola, publicadas (con enlace OSM), si OpenStreetMap responde, y un mapa. El rastro de los radios (última hora o seis) vive en memoria y se pierde al reiniciar. Las notas quedan en el mapa. El fondo de calles sale de un archivo PMTiles local; sin ese archivo, el navegador usa OpenFreeMap si tiene red. El procedimiento está en el manual del administrador (`docs/manuals/admin.html`). Es solo lectura. `DASHBOARD_ENABLED=false` lo apaga. No abras el puerto 8080 hacia Internet.
+
+`#osmuser Nombre` es opcional. Ese alias corto se copia en el texto de las notas siguientes y el radio avisa que la nota es pública. No sustituye la cuenta OAuth de la organización.
 
 ### Notas a nombre de la organización
 

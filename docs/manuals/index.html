@@ -30,7 +30,7 @@
       <tr>
         <td><a href="admin.html">Administrador del puesto base</a></td>
         <td>Quien flashea la microSD, enciende la Raspberry Pi y el Heltec, y decide si hay internet.</td>
-        <td>La víspera y el día del montaje. Incluye los mensajes de consola y las opciones del archivo <code>.env</code>.</td>
+        <td>La víspera y el día del montaje. Incluye los mensajes de consola, las opciones del archivo <code>.env</code> y cómo dejar el mapa de la zona en la SD.</td>
       </tr>
       <tr>
         <td><a href="terreno.html">Usuario de LoRa en terreno</a></td>
@@ -46,8 +46,8 @@
   </table>
 
   <div class="note">
-    <strong>La Pi no muestra una página web.</strong>
-    El estado se lee en la terminal (<code>health_check.sh</code>, <code>journalctl</code>) o, desde el radio, con <code>#osmstatus</code>. Estos HTML son los manuales, no un tablero del gateway. Un tablero local en el navegador de la Pi sigue pendiente en el roadmap y no forma parte de esta versión.
+    <strong>Estos HTML son los manuales.</strong>
+    El tablero del puesto es otra página, la que sirve la propia Pi en <code>http://&lt;ip&gt;:8080/</code> (lista, mapa y rastro). El fondo de calles hay que generarlo en un PC y copiarlo; el procedimiento está en el <a href="admin.html">manual del administrador</a>, sección 5. Sin ese archivo la lista sigue, y las calles solo aparecen si el navegador tiene Internet.
   </div>
 
   <h2>Material que ya existía y sigue vigente</h2>
@@ -85,12 +85,12 @@
         <td>Sí. Está al final del <a href="admin.html#cierre">manual del administrador</a>.</td>
       </tr>
       <tr>
-        <td>Tablero HTML dentro de la Raspberry</td>
-        <td>No para esta demo. Quien coordina mira <code>#osmstatus</code> en el teléfono o la terminal.</td>
+        <td>Tablero en <code>http://&lt;ip-de-la-pi&gt;:8080/</code></td>
+        <td>Útil si hay un portátil en la misma red. La lista funciona sin preparar nada. El mapa con calles offline necesita el PMTiles del manual del administrador. Quien solo lleva el T-Echo sigue usando <code>#osmstatus</code>.</td>
       </tr>
       <tr>
         <td>Cuenta de OpenStreetMap (OAuth) para firmar las notas</td>
-        <td>No está en esta versión. Las notas salen anónimas. Dilo en la demo para que nadie espere un nombre de usuario.</td>
+        <td>Opcional. Sin <code>OSM_OAUTH_TOKEN</code> las notas salen anónimas. El alias <code>#osmuser</code> es otra cosa: un nombre corto dentro del texto, no la cuenta de OSM.</td>
       </tr>
       <tr>
         <td>Varios gateways, mapa web, fotos o app en el teléfono como puente</td>

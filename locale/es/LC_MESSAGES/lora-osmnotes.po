@@ -480,3 +480,45 @@ msgstr "❌ {qid} no es una nota tuya."
 msgid "❌ {qid} no es una nota fallida tuya."
 msgstr "❌ {qid} no es una nota fallida tuya."
 
+msgid "• #osmuser [nombre] - Nombre corto del equipo en la nota\n"
+msgstr "• #osmuser [nombre] - Nombre corto del equipo en la nota\n"
+
+msgid "👤 #osmuser [nombre]\n"
+msgstr "👤 #osmuser [nombre]\n"
+
+msgid "Nombre corto (máximo 16) que se añade a tus notas OSM.\n"
+msgstr "Nombre corto (máximo 16) que se añade a tus notas OSM.\n"
+
+msgid "No es tu usuario de OpenStreetMap. Es opcional.\n"
+msgstr "No es tu usuario de OpenStreetMap. Es opcional.\n"
+
+msgid "• Sin parámetro: muestra el nombre actual\n"
+msgstr "• Sin parámetro: muestra el nombre actual\n"
+
+msgid "• #osmuser - lo borra\n"
+msgstr "• #osmuser - lo borra\n"
+
+msgid "• Ejemplo: #osmuser AngocA\n"
+msgstr "• Ejemplo: #osmuser AngocA\n"
+
+msgid "Al fijarlo, el puesto avisa que saldrá en la nota pública.\n\n"
+msgstr "Al fijarlo, el puesto avisa que saldrá en la nota pública.\n\n"
+
+msgid "ℹ️ Equipo actual: {alias}"
+msgstr "ℹ️ Equipo actual: {alias}"
+
+msgid "ℹ️ Sin equipo. Envía #osmuser Nombre (máx. 16: letras, números, _ o -). Si lo fijas, saldrá en la nota pública."
+msgstr "ℹ️ Sin equipo. Envía #osmuser Nombre (máx. 16: letras, números, _ o -). Si lo fijas, saldrá en la nota pública."
+
+msgid "❌ Nombre inválido. Usa hasta 16 caracteres: letras, números, _ o -. Ejemplo: #osmuser AngocA"
+msgstr "❌ Nombre inválido. Usa hasta 16 caracteres: letras, números, _ o -. Ejemplo: #osmuser AngocA"
+
+msgid "✅ Equipo borrado. Las notas nuevas no llevarán nombre."
+msgstr "✅ Equipo borrado. Las notas nuevas no llevarán nombre."
+
+msgid "✅ Equipo: {alias}\nEse nombre se añadirá a las notas de OpenStreetMap. Son públicas y permanecen."
+msgstr "✅ Equipo: {alias}\nEse nombre se añadirá a las notas de OpenStreetMap. Son públicas y permanecen."
+
+msgid "\nEquipo: {alias}"
+msgstr "\nEquipo: {alias}"
+

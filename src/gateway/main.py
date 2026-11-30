@@ -77,7 +77,7 @@ class Gateway:
         self.command_processor = CommandProcessor(self.db, self.position_cache)
         self.osm_worker = OSMWorker(self.db)
         self.notifications = NotificationManager(self.serial, self.db)
-        self.dashboard = DashboardServer(self.db)
+        self.dashboard = DashboardServer(self.db, self.position_cache)
 
         # Set up message callback
         self.serial.set_message_callback(self._handle_message)
@@ -149,6 +149,7 @@ class Gateway:
             "osmlist",
             "osmqueue",
             "osmlang",
+            "osmuser",
             "osmnodes",
             "osmretry",
         ]:
@@ -217,6 +218,7 @@ class Gateway:
                     lon=note["lon"],
                     text=note["text_normalized"],
                     locale=user_locale,
+                    reporter_alias=note.get("reporter_alias"),
                 )
 
                 if result:
