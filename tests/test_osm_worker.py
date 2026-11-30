@@ -126,6 +126,7 @@ def test_process_pending_success(mock_send, worker, db):
 def test_process_pending_failure(mock_post, worker, db, monkeypatch):
     """Test processing pending notes with failure."""
     monkeypatch.setattr("gateway.config.DRY_RUN", False)
+    monkeypatch.setattr("gateway.osm_worker.time.sleep", lambda seconds: None)
 
     queue_id = db.create_note("node1", 1.0, 2.0, "test", "test")
 

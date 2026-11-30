@@ -170,6 +170,11 @@ class OSMWorker:
     def process_pending(self, limit: int = 10) -> int:
         """
         Process pending notes.
+
+        Each note is tried up to OSM_MAX_RETRIES times in this pass. The 60s
+        delay is only between failures of that same note. A note whose
+        last_error already records the final attempt is left for intervention.
+
         Returns: number of notes successfully sent.
         """
         pending = self.db.get_pending_notes(limit=limit)
@@ -177,77 +182,41 @@ class OSMWorker:
             return 0
 
         sent_count = 0
+        exhausted = f"(intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES})"
         for note in pending:
             queue_id = note["local_queue_id"]
-
-            # Check if max retries already exceeded (persisted in last_error or memory)
             last_error = note.get("last_error") or ""
-            if f"(intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES})" in last_error:
+            if exhausted in last_error:
                 continue
 
-            # Get retry count
-            retry_count = self.retry_counts.get(queue_id, 0)
-
-            # Check if max retries exceeded in this process
-            if retry_count >= OSM_MAX_RETRIES:
-                error_msg = f"Falló después de {OSM_MAX_RETRIES} intentos. Revisa logs."
-                self.db.update_note_error(queue_id, error_msg, retry_count=OSM_MAX_RETRIES)
-                logger.warning(f"Max retries exceeded for {queue_id}")
-                # Keep count at max so we do not immediately retry again this process
-                self.retry_counts[queue_id] = OSM_MAX_RETRIES
-                continue
-
-            # Get user's preferred language for attribution
             user_locale = self.db.get_user_language(note["node_id"])
-
-            result = self.send_note(
-                lat=note["lat"],
-                lon=note["lon"],
-                text=note["text_normalized"],
-                locale=user_locale,
-            )
-
-            if result:
-                # Success - update note and clear retry count
-                self.db.update_note_sent(
-                    local_queue_id=queue_id,
-                    osm_note_id=result["id"],
-                    osm_note_url=result["url"],
+            for attempt in range(1, OSM_MAX_RETRIES + 1):
+                result = self.send_note(
+                    lat=note["lat"],
+                    lon=note["lon"],
+                    text=note["text_normalized"],
+                    locale=user_locale,
                 )
-                if queue_id in self.retry_counts:
-                    del self.retry_counts[queue_id]
-                sent_count += 1
-            else:
-                # Failure - increment retry count
-                retry_count += 1
-                self.retry_counts[queue_id] = retry_count
-
-                # Get error message - use last error detail from send_note if available
-                if self._last_error_detail:
-                    last_error = self._last_error_detail
-                    self._last_error_detail = None  # Clear after use
-                else:
-                    # Get last error from note if available, otherwise use default
-                    note_data = self.db.get_note_by_queue_id(queue_id)
-                    if note_data and note_data.get("last_error"):
-                        last_error = note_data.get("last_error")
-                    else:
-                        # Default error message if not set yet
-                        last_error = "Error al enviar a OSM API"
-
-                # Update with error and retry count
-                self.db.update_note_error(
-                    local_queue_id=queue_id,
-                    error=last_error,
-                    retry_count=retry_count,
-                )
-
-                # If not max retries, note will be retried later
-                if retry_count < OSM_MAX_RETRIES:
-                    logger.info(
-                        f"Will retry {queue_id} later (attempt {retry_count}/{OSM_MAX_RETRIES})"
+                if result:
+                    self.db.update_note_sent(
+                        local_queue_id=queue_id,
+                        osm_note_id=result["id"],
+                        osm_note_url=result["url"],
                     )
-                    # Sleep before next retry
+                    self.retry_counts.pop(queue_id, None)
+                    sent_count += 1
+                    break
+
+                detail = self._last_error_detail or "Error al enviar a OSM API"
+                self._last_error_detail = None
+                self.retry_counts[queue_id] = attempt
+                self.db.update_note_error(queue_id, detail, retry_count=attempt)
+                if attempt < OSM_MAX_RETRIES:
+                    logger.info(
+                        f"Will retry {queue_id} in this pass (attempt {attempt}/{OSM_MAX_RETRIES})"
+                    )
                     time.sleep(OSM_RETRY_DELAY_SECONDS)
+                else:
+                    logger.warning(f"Max retries exceeded for {queue_id}")
 
         return sent_count

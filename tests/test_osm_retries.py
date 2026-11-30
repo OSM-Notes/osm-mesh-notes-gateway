@@ -64,105 +64,109 @@ def test_parse_osm_error_unknown(worker):
     assert "Unknown Error" in error_msg or "Error desconocido" in error_msg
 
 
-@patch("gateway.osm_worker.requests.post")
-def test_process_pending_retries_on_failure(mock_post, worker, db, monkeypatch):
-    """Test that process_pending retries failed notes."""
-    monkeypatch.setattr("gateway.config.DRY_RUN", False)
-    # Mock sleep to not actually wait
+def _mock_sleep(monkeypatch):
     sleep_calls = []
 
     def mock_sleep(seconds):
         sleep_calls.append(seconds)
 
     monkeypatch.setattr(time, "sleep", mock_sleep)
+    return sleep_calls
 
-    # Create a pending note
-    queue_id = db.create_note(
-        node_id="test_node", lat=4.6097, lon=-74.0817, text_original="test", text_normalized="test"
-    )
 
-    # Mock API to fail first time, succeed second time
-    mock_response_fail = Mock()
-    mock_response_fail.status_code = 500
-    mock_response_fail.text = "Internal Server Error"
+def _fail_response():
+    response = Mock()
+    response.status_code = 500
+    response.text = "Internal Server Error"
+    return response
 
-    mock_response_success = Mock()
-    mock_response_success.status_code = 200
-    mock_response_success.json.return_value = {"properties": {"id": 12345}}
 
-    # First call: fail
-    mock_post.return_value = mock_response_fail
-
-    # First attempt - should fail and increment retry count
-    sent_count = worker.process_pending(limit=10)
-    assert sent_count == 0
-    assert queue_id in worker.retry_counts
-    assert worker.retry_counts[queue_id] == 1
-
-    # A partial retry is not an exhausted-failure notification, and must not
-    # consume the Q→Note flag.
-    first_error = db.get_note_by_queue_id(queue_id)
-    assert f"(intento 1/{OSM_MAX_RETRIES})" in first_error["last_error"]
-    assert f"(intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES})" not in first_error["last_error"]
-    assert first_error["notified_sent"] == 0
-    assert db.get_failed_notes_for_notification() == []
-
-    # Second call: succeed
-    mock_post.return_value = mock_response_success
-
-    # Second attempt - should succeed
-    sent_count = worker.process_pending(limit=10)
-    assert sent_count == 1
-    assert queue_id not in worker.retry_counts  # Should be removed after success
-
-    sent_note = db.get_note_by_queue_id(queue_id)
-    assert sent_note["status"] == "sent"
-    assert sent_note["notified_sent"] == 0
-    pending = db.get_pending_for_notification()
-    assert [note["local_queue_id"] for note in pending] == [queue_id]
+def _ok_response(note_id):
+    response = Mock()
+    response.status_code = 200
+    response.json.return_value = {"properties": {"id": note_id}}
+    return response
 
 
 @patch("gateway.osm_worker.requests.post")
-def test_process_pending_max_retries_exceeded(mock_post, worker, db):
-    """Test that process_pending stops retrying after max retries."""
-    # Create a pending note
+def test_process_pending_retries_on_failure(mock_post, worker, db, monkeypatch):
+    """One pass retries a failed note, then marks it sent and clears the counter."""
+    monkeypatch.setattr("gateway.config.DRY_RUN", False)
+    sleep_calls = _mock_sleep(monkeypatch)
+    persisted_attempts = []
+    original_update = db.update_note_error
+
+    def record_error(local_queue_id, error, retry_count=None):
+        persisted_attempts.append(retry_count)
+        return original_update(local_queue_id, error, retry_count=retry_count)
+
+    monkeypatch.setattr(db, "update_note_error", record_error)
+
     queue_id = db.create_note(
         node_id="test_node", lat=4.6097, lon=-74.0817, text_original="test", text_normalized="test"
     )
+    mock_post.side_effect = [_fail_response(), _ok_response(12345)]
 
-    # Mock API to always fail
-    mock_response_fail = Mock()
-    mock_response_fail.status_code = 500
-    mock_response_fail.text = "Internal Server Error"
-    mock_post.return_value = mock_response_fail
+    sent_count = worker.process_pending(limit=10)
 
-    # Set retry count to max
-    worker.retry_counts[queue_id] = OSM_MAX_RETRIES
+    assert sent_count == 1
+    assert mock_post.call_count == 2
+    assert persisted_attempts == [1]
+    assert sleep_calls.count(OSM_RETRY_DELAY_SECONDS) == 1
+    assert queue_id not in worker.retry_counts
 
-    # Should not retry anymore (should skip and mark error)
+    note = db.get_note_by_queue_id(queue_id)
+    assert note["status"] == "sent"
+    assert f"(intento 1/{OSM_MAX_RETRIES})" in note["last_error"]
+    assert f"(intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES})" not in note["last_error"]
+    assert note["notified_sent"] == 0
+    assert db.get_failed_notes_for_notification() == []
+    pending = db.get_pending_for_notification()
+    assert [row["local_queue_id"] for row in pending] == [queue_id]
+
+
+@patch("gateway.osm_worker.requests.post")
+def test_process_pending_max_retries_exceeded(mock_post, worker, db, monkeypatch):
+    """Three failures in one pass persist (intento 3/3); a new process does not retry."""
+    monkeypatch.setattr("gateway.config.DRY_RUN", False)
+    sleep_calls = _mock_sleep(monkeypatch)
+    persisted_attempts = []
+    original_update = db.update_note_error
+
+    def record_error(local_queue_id, error, retry_count=None):
+        persisted_attempts.append(retry_count)
+        return original_update(local_queue_id, error, retry_count=retry_count)
+
+    monkeypatch.setattr(db, "update_note_error", record_error)
+
+    queue_id = db.create_note(
+        node_id="test_node", lat=4.6097, lon=-74.0817, text_original="test", text_normalized="test"
+    )
+    mock_post.return_value = _fail_response()
+
     sent_count = worker.process_pending(limit=10)
     assert sent_count == 0
-    assert mock_post.call_count == 0
-
-    # Retry count stays at max so the same process does not immediately retry again
+    assert mock_post.call_count == OSM_MAX_RETRIES
+    assert persisted_attempts == [1, 2, 3]
+    assert sleep_calls.count(OSM_RETRY_DELAY_SECONDS) == OSM_MAX_RETRIES - 1
     assert worker.retry_counts[queue_id] == OSM_MAX_RETRIES
 
-    # Note should have error message including intento N/N (for failed notifications)
     note = db.get_note_by_queue_id(queue_id)
-    assert note["last_error"] is not None
-    assert str(OSM_MAX_RETRIES) in note["last_error"]
+    assert note["status"] == "pending"
     assert f"(intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES})" in note["last_error"]
     assert note["notified_sent"] == 0
     assert note["notified_failed"] == 0
     failed = db.get_failed_notes_for_notification()
     assert [row["local_queue_id"] for row in failed] == [queue_id]
 
-    # Subsequent process_pending must still skip via persisted last_error marker
     sent_count = worker.process_pending(limit=10)
     assert sent_count == 0
-    assert mock_post.call_count == 0
+    assert mock_post.call_count == OSM_MAX_RETRIES
 
-    # If the note later becomes sent, Q→Note stays available (notified_sent is 0).
+    fresh = OSMWorker(db)
+    assert fresh.process_pending(limit=10) == 0
+    assert mock_post.call_count == OSM_MAX_RETRIES
+
     db.update_note_sent(queue_id, 999, "https://osm.org/note/999")
     assert db.get_failed_notes_for_notification() == []
     pending = db.get_pending_for_notification()
@@ -172,33 +176,23 @@ def test_process_pending_max_retries_exceeded(mock_post, worker, db):
 
 @patch("gateway.osm_worker.requests.post")
 def test_process_pending_retry_delay(mock_post, worker, db, monkeypatch):
-    """Test that retries have delay between attempts."""
+    """The 60s pause is between failures of one note, not between successful notes."""
     monkeypatch.setattr("gateway.config.DRY_RUN", False)
-    # Track sleep calls
-    sleep_calls = []
+    sleep_calls = _mock_sleep(monkeypatch)
 
-    def mock_sleep(seconds):
-        sleep_calls.append(seconds)
-
-    monkeypatch.setattr(time, "sleep", mock_sleep)
-
-    # Create a pending note
-    queue_id = db.create_note(
-        node_id="test_node", lat=4.6097, lon=-74.0817, text_original="test", text_normalized="test"
+    first = db.create_note(
+        node_id="test_node", lat=4.6097, lon=-74.0817, text_original="a", text_normalized="a"
     )
+    second = db.create_note(
+        node_id="test_node", lat=4.61, lon=-74.08, text_original="b", text_normalized="b"
+    )
+    mock_post.side_effect = [_fail_response(), _ok_response(111), _ok_response(222)]
 
-    # Mock API to fail
-    mock_response_fail = Mock()
-    mock_response_fail.status_code = 500
-    mock_post.return_value = mock_response_fail
+    sent_count = worker.process_pending(limit=10)
 
-    # First attempt - should fail and increment retry count
-    worker.process_pending(limit=10)
-    assert queue_id in worker.retry_counts
-    assert worker.retry_counts[queue_id] == 1
-
-    # Second attempt - should have delay before retrying
-    worker.process_pending(limit=10)
-
-    # Should have called sleep with retry delay (after first failure)
-    assert OSM_RETRY_DELAY_SECONDS in sleep_calls
+    assert sent_count == 2
+    assert sleep_calls.count(OSM_RETRY_DELAY_SECONDS) == 1
+    assert db.get_note_by_queue_id(first)["status"] == "sent"
+    assert db.get_note_by_queue_id(second)["status"] == "sent"
+    assert first not in worker.retry_counts
+    assert second not in worker.retry_counts

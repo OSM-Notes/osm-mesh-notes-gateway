@@ -239,10 +239,9 @@ PRAGMAs: `WAL`, `synchronous=FULL`.
 - Intervalo: `WORKER_INTERVAL` = 30 s
 - Rate limit global: ≥ `OSM_RATE_LIMIT_SECONDS` = 3 s entre POSTs
 - Endpoint: `POST https://api.openstreetmap.org/api/0.6/notes.json`
-- Reintentos: hasta `OSM_MAX_RETRIES` = 3; delay `OSM_RETRY_DELAY_SECONDS` = 60 s entre fallos en el mismo ciclo
-- `last_error` persiste `… (intento n/N)` para detectar agotamiento y notificar fallos
+- Reintentos: hasta `OSM_MAX_RETRIES` = 3 en la misma pasada de `process_pending`; `OSM_RETRY_DELAY_SECONDS` = 60 s solo entre fallos de esa nota. No hay esa pausa entre notas que tuvieron éxito
+- `last_error` persiste `… (intento n/N)` en cada fallo. `(intento 3/3)` evita nuevos intentos, también en un proceso nuevo, hasta intervención
 - El DM de fallo por reintentos agotados se recuerda con `notified_failed` y no reutiliza `notified_sent`.
-- Tras agotar reintentos en el proceso, no reintentar en bucle inmediato; el marcador en `last_error` evita reintentos inútiles hasta intervención
 
 `DRY_RUN=true`: no envía DMs reales ni llama a OSM (logs + IDs mock).
 
