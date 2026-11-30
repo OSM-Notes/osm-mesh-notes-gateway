@@ -1,15 +1,17 @@
 """OSM Notes API worker."""
 
-import time
 import logging
-import requests
-from typing import Optional, Dict, Any, Tuple
-from datetime import datetime
-from collections import defaultdict
+import time
+from typing import Any, Dict, Optional
 
+import requests
+
+from . import config
 from .config import (
-    OSM_API_URL, OSM_RATE_LIMIT_SECONDS, DRY_RUN,
-    OSM_MAX_RETRIES, OSM_RETRY_DELAY_SECONDS,
+    OSM_API_URL,
+    OSM_MAX_RETRIES,
+    OSM_RATE_LIMIT_SECONDS,
+    OSM_RETRY_DELAY_SECONDS,
 )
 from .database import Database
 from .i18n import _
@@ -35,28 +37,28 @@ class OSMWorker:
     ) -> Optional[Dict[str, Any]]:
         """
         Send note to OSM Notes API with rate limiting.
-        
+
         Implements rate limiting (minimum 3 seconds between sends) and
         handles various error conditions gracefully.
-        
+
         Args:
             lat: Latitude coordinate
             lon: Longitude coordinate
             text: Note text content (should be normalized)
-            
+
         Returns:
             Dictionary with 'id' and 'url' keys on success, None on failure.
             In DRY_RUN mode, returns mock data.
-            
+
         Raises:
             No exceptions raised - all errors are logged and None is returned.
-            
+
         Examples:
             >>> result = worker.send_note(4.6097, -74.0817, "Test note")
             >>> result
             {'id': 12345, 'url': 'https://www.openstreetmap.org/note/12345'}
         """
-        if DRY_RUN:
+        if config.DRY_RUN:
             logger.info(f"[DRY_RUN] Would send note: ({lat}, {lon}) - {text[:50]}...")
             # Return mock data for testing
             return {
@@ -76,9 +78,11 @@ class OSMWorker:
             # Add project attribution to note text (translated to user's language)
             if locale is None:
                 locale = "es"  # Default to Spanish
-            attribution = _("\n\n---\nCreado mediante OSM Mesh Notes Gateway (LoRa mesh → OSM Notes)", locale)
+            attribution = _(
+                "\n\n---\nCreado mediante OSM Mesh Notes Gateway (LoRa mesh → OSM Notes)", locale
+            )
             note_text = text + attribution
-            
+
             # Prepare request
             payload = {
                 "lat": lat,
@@ -135,7 +139,7 @@ class OSMWorker:
     def _parse_osm_error(self, status_code: int, response_text: str) -> str:
         """
         Parse OSM API error response and return user-friendly message.
-        
+
         Returns:
             Human-readable error message
         """
@@ -154,11 +158,12 @@ class OSMWorker:
             # Try to extract error message from response
             try:
                 import json
+
                 data = json.loads(response_text)
                 error_msg = data.get("error", {}).get("message") or data.get("message", "")
                 if error_msg:
                     return error_msg[:100]
-            except:
+            except Exception:
                 pass
             return response_text[:100] if response_text else "Error desconocido"
 
@@ -174,7 +179,7 @@ class OSMWorker:
         sent_count = 0
         for note in pending:
             queue_id = note["local_queue_id"]
-            
+
             # Check if max retries already exceeded (persisted in last_error or memory)
             last_error = note.get("last_error") or ""
             if f"(intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES})" in last_error:
@@ -194,7 +199,7 @@ class OSMWorker:
 
             # Get user's preferred language for attribution
             user_locale = self.db.get_user_language(note["node_id"])
-            
+
             result = self.send_note(
                 lat=note["lat"],
                 lon=note["lon"],
@@ -216,7 +221,7 @@ class OSMWorker:
                 # Failure - increment retry count
                 retry_count += 1
                 self.retry_counts[queue_id] = retry_count
-                
+
                 # Get error message - use last error detail from send_note if available
                 if self._last_error_detail:
                     last_error = self._last_error_detail
@@ -229,17 +234,19 @@ class OSMWorker:
                     else:
                         # Default error message if not set yet
                         last_error = "Error al enviar a OSM API"
-                
+
                 # Update with error and retry count
                 self.db.update_note_error(
                     local_queue_id=queue_id,
                     error=last_error,
                     retry_count=retry_count,
                 )
-                
+
                 # If not max retries, note will be retried later
                 if retry_count < OSM_MAX_RETRIES:
-                    logger.info(f"Will retry {queue_id} later (attempt {retry_count}/{OSM_MAX_RETRIES})")
+                    logger.info(
+                        f"Will retry {queue_id} later (attempt {retry_count}/{OSM_MAX_RETRIES})"
+                    )
                     # Sleep before next retry
                     time.sleep(OSM_RETRY_DELAY_SECONDS)
 

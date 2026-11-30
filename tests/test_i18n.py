@@ -1,10 +1,10 @@
 """Tests for internationalization (i18n) functionality."""
 
-import pytest
 import os
-import tempfile
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
+
+import pytest
 
 from gateway import i18n
 
@@ -17,7 +17,7 @@ def temp_locale_dir(tmp_path):
     en_dir = locale_dir / "en" / "LC_MESSAGES"
     es_dir.mkdir(parents=True)
     en_dir.mkdir(parents=True)
-    
+
     # Create minimal .po files (compiled to .mo would be better, but gettext handles .po in fallback)
     # For testing, we'll mock the translation loading
     return locale_dir
@@ -38,11 +38,11 @@ def test_get_current_locale():
 def test_set_locale():
     """Test setting locale."""
     original_locale = i18n.get_current_locale()
-    
+
     # Set to English
     i18n.set_locale("en")
     assert i18n.get_current_locale() == "en"
-    
+
     # Restore original
     i18n.set_locale(original_locale)
     assert i18n.get_current_locale() == original_locale
@@ -61,11 +61,11 @@ def test_translate_with_explicit_locale():
     # Test with Spanish
     result_es = i18n._("Test message", locale="es")
     assert isinstance(result_es, str)
-    
+
     # Test with English
     result_en = i18n._("Test message", locale="en")
     assert isinstance(result_en, str)
-    
+
     # Both should return strings
     assert len(result_es) > 0
     assert len(result_en) > 0
@@ -101,67 +101,68 @@ def test_gettext_n_with_none_locale():
     assert len(result) > 0
 
 
-@patch('gateway.i18n.gettext.translation')
+@patch("gateway.i18n.gettext.translation")
 def test_get_translation_caching(mock_translation):
     """Test that translations are cached."""
     # Clear cache
     i18n._translation_cache.clear()
-    
+
     # Mock translation object
     mock_trans = MagicMock()
     mock_translation.return_value = mock_trans
-    
+
     # First call should create translation
     trans1 = i18n._get_translation("es")
     assert mock_translation.call_count == 1
-    
+
     # Second call should use cache
     trans2 = i18n._get_translation("es")
     assert mock_translation.call_count == 1
     assert trans1 is trans2
-    
+
     # Clear cache
     i18n._translation_cache.clear()
 
 
-@patch('gateway.i18n.gettext.translation')
+@patch("gateway.i18n.gettext.translation")
 def test_get_translation_different_locales(mock_translation):
     """Test that different locales create different translations."""
     # Clear cache
     i18n._translation_cache.clear()
-    
+
     # Mock translation objects
     mock_trans_es = MagicMock()
     mock_trans_en = MagicMock()
     mock_translation.side_effect = [mock_trans_es, mock_trans_en]
-    
+
     # Get translations for different locales
     trans_es = i18n._get_translation("es")
     trans_en = i18n._get_translation("en")
-    
+
     # Should have called translation twice
     assert mock_translation.call_count == 2
     assert trans_es is mock_trans_es
     assert trans_en is mock_trans_en
-    
+
     # Clear cache
     i18n._translation_cache.clear()
 
 
-@patch('gateway.i18n.gettext.translation')
+@patch("gateway.i18n.gettext.translation")
 def test_get_translation_fallback_on_error(mock_translation):
     """Test that translation falls back to NullTranslations on error."""
     # Clear cache
     i18n._translation_cache.clear()
-    
+
     # Mock translation to raise exception
     mock_translation.side_effect = Exception("Translation error")
-    
+
     # Should return NullTranslations
     import gettext
+
     trans = i18n._get_translation("fr")
     assert isinstance(trans, gettext.NullTranslations)
-    
+
     # Clear cache
     i18n._translation_cache.clear()
 
@@ -193,7 +194,7 @@ def test_translate_with_formatting():
 
 def test_locale_dir_exists():
     """Test that locale directory path is set."""
-    assert hasattr(i18n, 'LOCALE_DIR')
+    assert hasattr(i18n, "LOCALE_DIR")
     assert isinstance(i18n.LOCALE_DIR, Path)
 
 
@@ -207,16 +208,17 @@ def test_translation_cache_structure():
     assert isinstance(i18n._translation_cache, dict)
 
 
-@patch.dict(os.environ, {'LANGUAGE': 'en'})
+@patch.dict(os.environ, {"LANGUAGE": "en"})
 def test_global_locale_from_environment():
     """Test that global locale can be set from environment."""
     # Reload module to pick up environment variable
     import importlib
+
     importlib.reload(i18n)
-    
+
     # Should use environment variable
     locale = i18n.get_current_locale()
     assert locale == "en" or locale.startswith("en")
-    
+
     # Restore default
     importlib.reload(i18n)

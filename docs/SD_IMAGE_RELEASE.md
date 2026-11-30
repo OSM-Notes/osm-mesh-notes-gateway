@@ -82,7 +82,7 @@ Requisitos en el PC: `dd`, `xz`, `sha256sum`; para `--upload`: [GitHub CLI](http
 1. Descarga el `.img.xz` y el `.sha256` del Release.
 2. Verifica: `sha256sum -c ….sha256`
 3. Raspberry Pi Imager → Use custom → elige el `.img.xz` → flashea otra SD.
-4. Arranca la Pi → lee `IMAGE_INFO.txt` → ajusta `.env` → `systemctl start lora-osmnotes`.
+4. Arranca la Pi → lee `IMAGE_INFO.txt` → ajusta `.env` si hace falta → el servicio ya arranca solo (`systemctl restart lora-osmnotes` solo si cambiaste `.env`).
 
 ## Notas
 

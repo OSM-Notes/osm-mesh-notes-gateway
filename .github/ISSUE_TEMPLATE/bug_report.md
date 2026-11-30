@@ -26,7 +26,7 @@ Qué está pasando en realidad.
 
 ## Contexto Adicional
 
-- Versión del gateway: (ej: 0.1.0)
+- Versión del gateway: (ej: 0.2.0)
 - Sistema operativo: (ej: Raspberry Pi OS)
 - Dispositivo Meshtastic: (ej: Heltec V3)
 - Logs relevantes: (si aplica)

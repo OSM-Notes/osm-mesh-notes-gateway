@@ -14,6 +14,8 @@ setup(
         "protobuf>=4.25.0",
         "requests>=2.31.0",
         "python-dotenv>=1.0.0",
+        "meshtastic>=2.0.0",
+        "pytz>=2023.3",
     ],
     entry_points={
         "console_scripts": [

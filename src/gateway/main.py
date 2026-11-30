@@ -1,28 +1,26 @@
 """Main gateway application."""
 
-import os
-import sys
-import time
-import signal
 import logging
-import threading
+import os
+import signal
 import subprocess
-from datetime import datetime, timedelta
+import threading
+import time
+from datetime import datetime
 from typing import Optional
 
+from .commands import MSG_DAILY_BROADCAST, CommandProcessor
 from .config import (
-    TZ,
-    WORKER_INTERVAL,
     DAILY_BROADCAST_ENABLED,
     LOG_LEVEL,
+    TZ,
+    WORKER_INTERVAL,
 )
 from .database import Database
-from .position_cache import PositionCache
 from .meshtastic_serial import MeshtasticSerial
-from .commands import CommandProcessor, MSG_DAILY_BROADCAST
-from .i18n import _
-from .osm_worker import OSMWorker
 from .notifications import NotificationManager
+from .osm_worker import OSMWorker
+from .position_cache import PositionCache
 
 # Set timezone
 os.environ["TZ"] = TZ
@@ -137,7 +135,16 @@ class Gateway:
         if command_type == "ignore":
             return
 
-        if command_type in ["osmhelp", "osmmorehelp", "osmstatus", "osmcount", "osmlist", "osmqueue", "osmlang", "osmnodes"]:
+        if command_type in [
+            "osmhelp",
+            "osmmorehelp",
+            "osmstatus",
+            "osmcount",
+            "osmlist",
+            "osmqueue",
+            "osmlang",
+            "osmnodes",
+        ]:
             if response:
                 self.notifications.send_command_response(node_id, response)
 
@@ -252,10 +259,7 @@ class Gateway:
         try:
             # Use timedatectl to check NTP synchronization status
             result = subprocess.run(
-                ["timedatectl", "status"],
-                capture_output=True,
-                text=True,
-                timeout=5
+                ["timedatectl", "status"], capture_output=True, text=True, timeout=5
             )
             if result.returncode == 0:
                 # Check for "System clock synchronized: yes" in output
@@ -296,13 +300,17 @@ class Gateway:
             self.db.set_time_correction_applied(True)
             return
 
-        logger.info(f"Detected time offset: {time_offset:.1f} seconds. Applying correction to pending notes...")
+        logger.info(
+            f"Detected time offset: {time_offset:.1f} seconds. Applying correction to pending notes..."
+        )
 
         # Adjust timestamps of pending notes
         adjusted_count = self.db.adjust_pending_notes_timestamps(time_offset)
 
         if adjusted_count > 0:
-            logger.info(f"Time correction applied: adjusted {adjusted_count} pending notes by {time_offset:.1f} seconds")
+            logger.info(
+                f"Time correction applied: adjusted {adjusted_count} pending notes by {time_offset:.1f} seconds"
+            )
         else:
             logger.debug("No pending notes to adjust")
 
@@ -327,6 +335,7 @@ class Gateway:
 
         # Send broadcast
         from .i18n import get_current_locale
+
         broadcast_msg = MSG_DAILY_BROADCAST(get_current_locale())
         if self.serial.send_broadcast(broadcast_msg):
             # Save today's date to database

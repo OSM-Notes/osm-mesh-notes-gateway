@@ -1,19 +1,20 @@
 """Meshtastic serial communication using meshtastic-python library."""
 
 import logging
-import time
 import threading
-from typing import Optional, Callable, Dict, Any
+import time
+from typing import Any, Callable, Dict, Optional
 
 try:
     import meshtastic.serial_interface
     from pubsub import pub
+
     MESHTASTIC_AVAILABLE = True
 except ImportError:
     MESHTASTIC_AVAILABLE = False
     pub = None
 
-from .config import SERIAL_PORT, LORA_REGION
+from .config import LORA_REGION, SERIAL_PORT
 
 logger = logging.getLogger(__name__)
 
@@ -139,7 +140,9 @@ class MeshtasticSerial:
             # Get local node configuration
             local_node = self.interface.getNode("^local")
 
-            if not hasattr(local_node, "localConfig") or not hasattr(local_node.localConfig, "device"):
+            if not hasattr(local_node, "localConfig") or not hasattr(
+                local_node.localConfig, "device"
+            ):
                 logger.warning("Could not access device config, skipping role configuration")
                 return
 
@@ -151,6 +154,7 @@ class MeshtasticSerial:
             try:
                 # Try to import the constant from meshtastic
                 import meshtastic.portnums_pb2 as portnums
+
                 CLIENT_MUTE = portnums.Role.CLIENT_MUTE
             except (ImportError, AttributeError):
                 # Fallback: use numeric value (CLIENT_MUTE = 1)
@@ -158,7 +162,9 @@ class MeshtasticSerial:
 
             # Only configure if not already set to CLIENT_MUTE
             if current_role != CLIENT_MUTE:
-                logger.info(f"Configuring gateway device role to CLIENT_MUTE (current: {current_role})")
+                logger.info(
+                    f"Configuring gateway device role to CLIENT_MUTE (current: {current_role})"
+                )
                 local_node.localConfig.device.role = CLIENT_MUTE
                 local_node.writeConfig("device")
                 logger.info("Configured gateway device role to CLIENT_MUTE")
@@ -176,7 +182,9 @@ class MeshtasticSerial:
         """
         try:
             local_node = self.interface.getNode("^local")
-            if not hasattr(local_node, "localConfig") or not hasattr(local_node.localConfig, "lora"):
+            if not hasattr(local_node, "localConfig") or not hasattr(
+                local_node.localConfig, "lora"
+            ):
                 logger.warning("Could not access LoRa config, skipping region configuration")
                 return
 
@@ -186,11 +194,13 @@ class MeshtasticSerial:
             # Resolve enum from meshtastic protobufs
             try:
                 from meshtastic.protobuf import config_pb2
+
                 RegionCode = config_pb2.Config.LoRaConfig.RegionCode
                 target = getattr(RegionCode, region_name, None)
             except (ImportError, AttributeError):
                 try:
                     import meshtastic.config_pb2 as config_pb2
+
                     RegionCode = config_pb2.Config.LoRaConfig.RegionCode
                     target = getattr(RegionCode, region_name, None)
                 except (ImportError, AttributeError):
@@ -201,7 +211,9 @@ class MeshtasticSerial:
                 fallback = {"US": 1, "EU_868": 3, "ANZ": 5, "BR_902": 22}
                 target = fallback.get(region_name)
                 if target is None:
-                    logger.warning(f"Unknown LORA_REGION={region_name!r}; leave device region unchanged")
+                    logger.warning(
+                        f"Unknown LORA_REGION={region_name!r}; leave device region unchanged"
+                    )
                     return
 
             current = local_node.localConfig.lora.region
@@ -226,9 +238,9 @@ class MeshtasticSerial:
             # Check if it's a T-Echo (Lilygo T-Echo)
             # T-Echo devices typically have "TECHO" or "t-echo" in hardware/model
             is_techo = (
-                "techo" in str(hardware).lower() or
-                "t-echo" in str(hardware).lower() or
-                "lilygo" in str(hardware).lower()
+                "techo" in str(hardware).lower()
+                or "t-echo" in str(hardware).lower()
+                or "lilygo" in str(hardware).lower()
             )
 
             if not is_techo:
@@ -237,24 +249,32 @@ class MeshtasticSerial:
                 is_techo = "techo" in str(pio_env).lower() or "t-echo" in str(pio_env).lower()
 
             if is_techo:
-                logger.info("T-Echo device detected, configuring GPS broadcast interval to 60 seconds")
+                logger.info(
+                    "T-Echo device detected, configuring GPS broadcast interval to 60 seconds"
+                )
                 try:
                     # Get local node configuration
                     local_node = self.interface.getNode("^local")
 
                     # Configure position broadcast interval to 60 seconds (minimum)
                     # This is the interval at which position updates are broadcast
-                    if hasattr(local_node, "localConfig") and hasattr(local_node.localConfig, "position"):
+                    if hasattr(local_node, "localConfig") and hasattr(
+                        local_node.localConfig, "position"
+                    ):
                         # Set position broadcast interval to 60 seconds
                         local_node.localConfig.position.position_broadcast_secs = 60
                         local_node.writeConfig("position")
                         logger.info("Configured T-Echo GPS broadcast interval to 60 seconds")
                     else:
-                        logger.warning("Could not access position config, skipping GPS configuration")
+                        logger.warning(
+                            "Could not access position config, skipping GPS configuration"
+                        )
                 except Exception as e:
                     logger.warning(f"Failed to configure T-Echo GPS settings: {e}")
             else:
-                logger.debug(f"Device is not T-Echo (hardware: {hardware}), skipping GPS configuration")
+                logger.debug(
+                    f"Device is not T-Echo (hardware: {hardware}), skipping GPS configuration"
+                )
         except Exception as e:
             logger.debug(f"Could not detect device type or configure GPS: {e}")
 
@@ -293,14 +313,16 @@ class MeshtasticSerial:
         # and position messages to meshtastic.receive.position
         # IMPORTANT: Subscribe BEFORE creating interface so we catch all messages
         # Also subscribe to meshtastic.receive to catch all packets and filter manually
-        logger.info(f"Subscribing to meshtastic.receive.text, meshtastic.receive.position, and meshtastic.receive")
+        logger.info(
+            "Subscribing to meshtastic.receive.text, meshtastic.receive.position, and meshtastic.receive"
+        )
         logger.info(f"Callback function: {self.message_callback}")
         try:
             pub.subscribe(self._on_receive_text, "meshtastic.receive.text")
             pub.subscribe(self._on_receive_position, "meshtastic.receive.position")
             # Also subscribe to general receive topic as fallback
             pub.subscribe(self._on_receive_all, "meshtastic.receive")
-            logger.info(f"Successfully subscribed to pubsub topics")
+            logger.info("Successfully subscribed to pubsub topics")
         except Exception as e:
             logger.error(f"Failed to subscribe to pubsub topics: {e}")
             return
@@ -357,10 +379,14 @@ class MeshtasticSerial:
             text = decoded.get("text", "")
             from_node = packet.get("from")
 
-            logger.info(f"Parsed message - from_node: {from_node}, text: {text[:50] if text else 'None'}")
+            logger.info(
+                f"Parsed message - from_node: {from_node}, text: {text[:50] if text else 'None'}"
+            )
 
             if not from_node or not text:
-                logger.info(f"Skipping message - missing from_node or text (from_node={from_node}, text={bool(text)})")
+                logger.info(
+                    f"Skipping message - missing from_node or text (from_node={from_node}, text={bool(text)})"
+                )
                 return
 
             node_id = _normalize_node_id(from_node)
@@ -415,7 +441,9 @@ class MeshtasticSerial:
                             device_metrics = node_info.get("deviceMetrics")
                             if device_metrics:
                                 device_uptime = device_metrics.get("uptimeSeconds")
-                                logger.debug(f"Device uptime for {node_id}: {device_uptime} seconds")
+                                logger.debug(
+                                    f"Device uptime for {node_id}: {device_uptime} seconds"
+                                )
                             else:
                                 logger.debug(f"No deviceMetrics found for {node_id}")
 
@@ -426,10 +454,15 @@ class MeshtasticSerial:
 
                                 if position_info:
                                     # Position can be in different formats
-                                    if "latitudeI" in position_info and "longitudeI" in position_info:
+                                    if (
+                                        "latitudeI" in position_info
+                                        and "longitudeI" in position_info
+                                    ):
                                         lat_i = position_info.get("latitudeI")
                                         lon_i = position_info.get("longitudeI")
-                                        logger.debug(f"Position integers for {node_id}: lat_i={lat_i}, lon_i={lon_i}")
+                                        logger.debug(
+                                            f"Position integers for {node_id}: lat_i={lat_i}, lon_i={lon_i}"
+                                        )
 
                                         if lat_i is not None and lon_i is not None:
                                             # Calculate position from nodeinfo
@@ -445,9 +478,13 @@ class MeshtasticSerial:
                                             position_data[1] = node_lon
                                             position_source = "node_info"
                                         else:
-                                            logger.debug(f"Position integers are None for {node_id}")
+                                            logger.debug(
+                                                f"Position integers are None for {node_id}"
+                                            )
                                     else:
-                                        logger.debug(f"Position info for {node_id} doesn't have latitudeI/longitudeI: {list(position_info.keys())}")
+                                        logger.debug(
+                                            f"Position info for {node_id} doesn't have latitudeI/longitudeI: {list(position_info.keys())}"
+                                        )
                                 else:
                                     logger.warning(f"No position info in nodeinfo for {node_id}")
                         else:
@@ -462,42 +499,53 @@ class MeshtasticSerial:
             pos_lat = position_data[0]
             pos_lon = position_data[1]
             # Avoid using 'lat' or 'lon' in f-string to prevent Python scope detection
-            logger.debug(f"Position for {node_id} when processing message: latitude={pos_lat}, longitude={pos_lon}")
+            logger.debug(
+                f"Position for {node_id} when processing message: latitude={pos_lat}, longitude={pos_lon}"
+            )
 
             # Call callback with message data
-            self.message_callback({
-                "node_id": node_id,
-                "lat": pos_lat,
-                "lon": pos_lon,
-                "text": text,
-                "timestamp": time.time(),
-                "device_uptime": device_uptime,  # Seconds since device boot
-                "position_source": position_source,  # "cache" | "node_info" | "none"
-            })
+            self.message_callback(
+                {
+                    "node_id": node_id,
+                    "lat": pos_lat,
+                    "lon": pos_lon,
+                    "text": text,
+                    "timestamp": time.time(),
+                    "device_uptime": device_uptime,  # Seconds since device boot
+                    "position_source": position_source,  # "cache" | "node_info" | "none"
+                }
+            )
 
         except Exception as e:
             import traceback
+
             logger.error(f"Error processing text message: {e}")
             logger.error(f"Traceback: {traceback.format_exc()}")
 
     def _on_receive_all(self, packet, interface):
         """Handle all received packets - fallback to catch messages that don't go to specific topics."""
-        from_node = packet.get('from')
-        from_id = packet.get('fromId')
-        channel = packet.get('channel')
+        from_node = packet.get("from")
+        from_id = packet.get("fromId")
+        channel = packet.get("channel")
 
         # Check if packet has decoded data
         decoded = packet.get("decoded")
         if decoded:
             portnum = decoded.get("portnum")
-            logger.info(f"Received decoded packet: from={from_id or from_node}, portnum={portnum}, channel={channel}")
+            logger.info(
+                f"Received decoded packet: from={from_id or from_node}, portnum={portnum}, channel={channel}"
+            )
 
             # TEXT_MESSAGE_APP portnum is typically 'TEXT_MESSAGE_APP' or 1
             if portnum == "TEXT_MESSAGE_APP" or portnum == 1:
-                logger.info(f"✅ Detected text message from {from_id or from_node} in general receive topic, forwarding to text handler")
+                logger.info(
+                    f"✅ Detected text message from {from_id or from_node} in general receive topic, forwarding to text handler"
+                )
                 self._on_receive_text(packet, interface)
             elif portnum == "POSITION_APP" or portnum == 3:
-                logger.debug(f"Detected position message from {from_id or from_node}, forwarding to position handler")
+                logger.debug(
+                    f"Detected position message from {from_id or from_node}, forwarding to position handler"
+                )
                 self._on_receive_position(packet, interface)
             else:
                 logger.debug(f"Other packet type from {from_id or from_node}: portnum={portnum}")
@@ -506,10 +554,16 @@ class MeshtasticSerial:
             # but if it's not decrypted, we can't process it
             encrypted = packet.get("encrypted")
             if encrypted:
-                logger.info(f"⚠️ Encrypted packet from {from_id or from_node} (channel={channel}) - NOT DECODED. This may be a text message we can't read!")
-                logger.info(f"   Possible causes: wrong channel, encryption key mismatch, or unknown node")
+                logger.info(
+                    f"⚠️ Encrypted packet from {from_id or from_node} (channel={channel}) - NOT DECODED. This may be a text message we can't read!"
+                )
+                logger.info(
+                    "   Possible causes: wrong channel, encryption key mismatch, or unknown node"
+                )
             else:
-                logger.debug(f"Packet from {from_id or from_node} has no decoded data: {list(packet.keys())}")
+                logger.debug(
+                    f"Packet from {from_id or from_node} has no decoded data: {list(packet.keys())}"
+                )
 
     def _on_receive_position(self, packet, interface):
         """Handle received position update from Meshtastic."""
@@ -527,7 +581,9 @@ class MeshtasticSerial:
 
             node_id = _normalize_node_id(from_node)
             if not node_id:
-                logger.debug(f"Could not normalize node_id from from_node={from_node!r}, skipping position")
+                logger.debug(
+                    f"Could not normalize node_id from from_node={from_node!r}, skipping position"
+                )
                 return
 
             # Extract position (Meshtastic uses integer coordinates)
@@ -578,7 +634,9 @@ class MeshtasticSerial:
                         node_num = int(hex_part, 16)
                     elif len(hex_part) == 16:
                         # Long format: use the last 8 chars or convert full
-                        node_num = int(hex_part[-8:], 16) if len(hex_part) >= 8 else int(hex_part, 16)
+                        node_num = (
+                            int(hex_part[-8:], 16) if len(hex_part) >= 8 else int(hex_part, 16)
+                        )
                     else:
                         node_num = int(hex_part, 16)
                 except ValueError:

@@ -1,12 +1,12 @@
 """GPS position cache with persistence."""
 
-import time
 import logging
-from typing import Optional, Tuple, Dict
+import time
 from dataclasses import dataclass
+from typing import Dict, Optional
 
-from .database import Database
 from .config import DB_PATH
+from .database import Database
 
 logger = logging.getLogger(__name__)
 
@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class Position:
     """GPS position with metadata."""
+
     lat: float
     lon: float
     received_at: float
@@ -23,15 +24,15 @@ class Position:
 class PositionCache:
     """
     GPS position cache with SQLite persistence.
-    
+
     Stores the latest known position for each Meshtastic node, with both
     in-memory cache for fast access and SQLite persistence for survival
     across restarts and power loss.
-    
+
     Attributes:
         positions: Dictionary mapping node_id to Position objects (in-memory cache)
         db: Database instance for persistence
-        
+
     Note:
         Positions are automatically persisted to SQLite on update.
         Cache is loaded from database on initialization.
@@ -41,10 +42,10 @@ class PositionCache:
     def __init__(self, db: Optional[Database] = None):
         self.positions: Dict[str, Position] = {}
         self.db = db or Database(db_path=DB_PATH)
-        
+
         # Load positions from database on startup
         self._load_from_db()
-        
+
         # Cleanup old positions (older than 24 hours)
         self.db.cleanup_old_positions(max_age_seconds=86400)
 
@@ -67,7 +68,7 @@ class PositionCache:
     def update(self, node_id: str, lat: float, lon: float):
         """Update position for a node (both memory and database)."""
         now = time.time()
-        
+
         # Update in-memory cache
         if node_id in self.positions:
             self.positions[node_id].lat = lat
@@ -83,13 +84,13 @@ class PositionCache:
                 seen_count=1,
             )
             seen_count = 1
-        
+
         # Persist to database
         try:
             self.db.save_position(node_id, lat, lon, now, seen_count)
         except Exception as e:
             logger.warning(f"Failed to persist position for {node_id}: {e}")
-        
+
         logger.debug(f"Updated position for {node_id}: ({lat}, {lon})")
 
     def get(self, node_id: str) -> Optional[Position]:
@@ -97,7 +98,7 @@ class PositionCache:
         # First check in-memory cache
         if node_id in self.positions:
             return self.positions[node_id]
-        
+
         # Fallback to database if not in memory
         try:
             db_pos = self.db.get_position(node_id)
@@ -113,7 +114,7 @@ class PositionCache:
                 return pos
         except Exception as e:
             logger.debug(f"Failed to get position from database for {node_id}: {e}")
-        
+
         return None
 
     def get_age(self, node_id: str) -> Optional[float]:

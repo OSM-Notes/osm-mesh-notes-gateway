@@ -1,8 +1,8 @@
 """Internationalization (i18n) support using gettext."""
 
-import os
 import gettext
 import logging
+import os
 from pathlib import Path
 from typing import Optional
 
@@ -27,7 +27,6 @@ if not LOCALE_DIR.exists():
 if not LOCALE_DIR.exists():
     # Try common installation paths
     for possible_path in [
-        Path("/home/angoca/LoRa-Meshtastic-OSM-notes-bot/locale"),
         Path("/opt/lora-osmnotes/locale"),
         DATA_DIR / "locale",
     ]:
@@ -49,10 +48,7 @@ def _get_translation(locale: str) -> gettext.GNUTranslations:
         try:
             logger.debug(f"Loading translation for locale: {locale} from {LOCALE_DIR}")
             translation = gettext.translation(
-                DOMAIN,
-                localedir=str(LOCALE_DIR),
-                languages=[locale],
-                fallback=True
+                DOMAIN, localedir=str(LOCALE_DIR), languages=[locale], fallback=True
             )
             _translation_cache[locale] = translation
             logger.info(f"Loaded translation for locale: {locale} from {LOCALE_DIR}")
@@ -66,11 +62,11 @@ def _get_translation(locale: str) -> gettext.GNUTranslations:
 def _(msgid: str, locale: Optional[str] = None) -> str:
     """
     Translate a message.
-    
+
     Args:
         msgid: Message ID to translate
         locale: Optional locale override (if None, uses global default)
-        
+
     Returns:
         Translated string
     """

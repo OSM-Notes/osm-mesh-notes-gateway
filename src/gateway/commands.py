@@ -1,21 +1,24 @@
 """Command processing and message templates."""
 
-import re
 import logging
-from typing import Optional, Tuple
+import re
 from datetime import datetime
+from typing import Optional, Tuple
 
 from .config import (
-    POS_GOOD, POS_MAX, DEDUP_TIME_BUCKET_SECONDS,
-    MESHTASTIC_MAX_MESSAGE_LENGTH,
-    DEVICE_UPTIME_RECENT, DEVICE_UPTIME_GPS_WAIT,
+    DEDUP_TIME_BUCKET_SECONDS,
+    DEVICE_UPTIME_GPS_WAIT,
+    DEVICE_UPTIME_RECENT,
     GPS_VALIDATION_DISABLED,
+    MESHTASTIC_MAX_MESSAGE_LENGTH,
+    POS_GOOD,
+    POS_MAX,
 )
 from .database import Database
+from .geocoding import GeocodingService
+from .i18n import _
 from .position_cache import PositionCache
 from .rate_limiter import RateLimiter
-from .geocoding import GeocodingService
-from .i18n import _, get_current_locale
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +32,9 @@ def MSG_FALTA_TEXTO(locale: Optional[str] = None):
     )
 
 
-def MSG_ACK_SUCCESS(id: int, url: str, location: str = "", locale: Optional[str] = None, show_warning: bool = True):
+def MSG_ACK_SUCCESS(
+    id: int, url: str, location: str = "", locale: Optional[str] = None, show_warning: bool = True
+):
     message = (
         _("✅ Reporte recibido y nota creada en OSM.\n", locale)
         + _("📝 Nota: #{id}\n", locale).format(id=id)
@@ -42,10 +47,9 @@ def MSG_ACK_SUCCESS(id: int, url: str, location: str = "", locale: Optional[str]
 
 
 def MSG_ACK_QUEUED(queue_id: str, locale: Optional[str] = None, show_warning: bool = True):
-    message = (
-        _("✅ Reporte recibido. Quedó en cola para enviar cuando haya Internet.\n", locale)
-        + _("📦 En cola: {queue_id}\n", locale).format(queue_id=queue_id)
-    )
+    message = _(
+        "✅ Reporte recibido. Quedó en cola para enviar cuando haya Internet.\n", locale
+    ) + _("📦 En cola: {queue_id}\n", locale).format(queue_id=queue_id)
     if show_warning:
         message += _("⚠️ No envíes datos personales ni emergencias de cualquier tipo.", locale)
     return message
@@ -62,7 +66,9 @@ def MSG_REJECT_NO_GPS(locale: Optional[str] = None):
 def MSG_REJECT_NO_GPS_RECENT_START(wait_time: int, locale: Optional[str] = None):
     return (
         _("❌ El dispositivo se prendió hace poco, por lo que la posición no es precisa.\n", locale)
-        + _("Espera {wait_time} segundos más para que el GPS se estabilice y reenvía.\n", locale).format(wait_time=wait_time)
+        + _(
+            "Espera {wait_time} segundos más para que el GPS se estabilice y reenvía.\n", locale
+        ).format(wait_time=wait_time)
         + _("⚠️ No envíes datos personales ni emergencias de cualquier tipo.", locale)
     )
 
@@ -77,7 +83,9 @@ def MSG_REJECT_INVALID_COORDS(locale: Optional[str] = None):
 
 def MSG_REJECT_MESSAGE_TOO_LONG(max_len: int, locale: Optional[str] = None):
     return (
-        _("❌ El mensaje es demasiado largo (máximo {max_len} caracteres).\n", locale).format(max_len=max_len)
+        _("❌ El mensaje es demasiado largo (máximo {max_len} caracteres).\n", locale).format(
+            max_len=max_len
+        )
         + _("Acorta el mensaje y reenvía.\n", locale)
         + _("⚠️ No envíes datos personales ni emergencias de cualquier tipo.", locale)
     )
@@ -105,7 +113,7 @@ def MSG_HELP(locale: Optional[str] = None):
         + _("• #osmstatus - Ver estado del gateway\n", locale)
         + _("• #osmcount - Ver conteo de notas\n", locale)
         + _("• #osmlist [n] - Listar últimas notas\n", locale)
-        +         _("• #osmqueue - Ver tamaño de cola\n", locale)
+        + _("• #osmqueue - Ver tamaño de cola\n", locale)
         + _("• #osmnodes - Listar nodos en la red\n", locale)
         + _("• #osmhelp - Esta ayuda\n", locale)
         + _("• #osmmorehelp - Ayuda extendida con detalles\n\n", locale)
@@ -114,7 +122,10 @@ def MSG_HELP(locale: Optional[str] = None):
         + _("Mensajes → menú (3 puntos) → Quick Chat → #osmnote\n", locale)
         + _("Desactiva 'Instantly send' para que quede 'Append to message'.\n\n", locale)
         + _("📱 Configuración recomendada para dispositivos móviles:\n", locale)
-        + _("Region: ANZ (Colombia/LATAM) | Position Broadcast: 60s | Smart Broadcast: 15s/100m | GPS Update: 120s\n", locale)
+        + _(
+            "Region: ANZ (Colombia/LATAM) | Position Broadcast: 60s | Smart Broadcast: 15s/100m | GPS Update: 120s\n",
+            locale,
+        )
         + _("Role: CLIENT (para reenviar mensajes #osmXXX)\n\n", locale)
         + _("⚠️ No envíes datos personales ni emergencias de cualquier tipo.", locale)
     )
@@ -130,8 +141,10 @@ def MSG_MORE_HELP(locale: Optional[str] = None):
         + _("📊 #osmstatus\n", locale)
         + _("Muestra el estado del gateway:\n", locale)
         + _("• Si hay conexión a Internet\n", locale)
-        + _("• Tamaño de la cola total\n", locale)
-        + _("• Tamaño de tu cola personal\n\n", locale)
+        + _("• Cola total y personal\n", locale)
+        + _("• Notas enviadas/creadas hoy\n", locale)
+        + _("• Edad del último envío exitoso\n", locale)
+        + _("• Errores en cola y aviso si DRY_RUN\n\n", locale)
         + _("📈 #osmcount\n", locale)
         + _("Muestra cuántas notas has creado:\n", locale)
         + _("• Notas creadas hoy\n", locale)
@@ -177,9 +190,12 @@ def MSG_MORE_HELP(locale: Optional[str] = None):
 
 
 def MSG_Q_TO_NOTE(queue_id: str, note_id: int, url: str, locale: Optional[str] = None):
-    return _("✅ Enviado desde cola: {queue_id} → Nota OSM #{note_id}\n", locale).format(
-        queue_id=queue_id, note_id=note_id
-    ) + url
+    return (
+        _("✅ Enviado desde cola: {queue_id} → Nota OSM #{note_id}\n", locale).format(
+            queue_id=queue_id, note_id=note_id
+        )
+        + url
+    )
 
 
 def MSG_DAILY_BROADCAST(locale: Optional[str] = None):
@@ -336,8 +352,14 @@ class CommandProcessor:
                 return "osmnote_reject", rate_limit_msg
 
             return self._handle_osmnote(
-                node_id, osmnote_text, timestamp, device_uptime, user_lang,
-                msg_lat=lat, msg_lon=lon, position_source=position_source,
+                node_id,
+                osmnote_text,
+                timestamp,
+                device_uptime,
+                user_lang,
+                msg_lat=lat,
+                msg_lon=lon,
+                position_source=position_source,
             )
 
         # Ignore other messages
@@ -345,9 +367,11 @@ class CommandProcessor:
 
     def _handle_status(self, node_id: str, locale: Optional[str] = None) -> Tuple[str, str]:
         """Handle #osmstatus command (rich mesh-facing operational snapshot)."""
-        import requests
         import time as time_mod
+
         import pytz
+        import requests
+
         from .config import DRY_RUN
 
         internet_ok = False
@@ -395,9 +419,7 @@ class CommandProcessor:
 
         status_msg = (
             _("ℹ️ Gateway activo\n", locale)
-            + _("Internet: {status}\n", locale).format(
-                status="✅ OK" if internet_ok else "❌ NO"
-            )
+            + _("Internet: {status}\n", locale).format(status="✅ OK" if internet_ok else "❌ NO")
             + _("Cola: {total} (tuyas: {mine})\n", locale).format(
                 total=gw["pending"], mine=node_queue
             )
@@ -414,15 +436,18 @@ class CommandProcessor:
     def _handle_count(self, node_id: str, locale: str) -> Tuple[str, str]:
         """Handle #osmcount command."""
         from .config import TZ
+
         stats = self.db.get_node_stats(node_id, timezone=TZ)
         count_msg = (
             _("📊 Notas creadas:\n", locale)
-            + _("Hoy: {today}\n", locale).format(today=stats['today'])
-            + _("Total: {total}", locale).format(total=stats['total'])
+            + _("Hoy: {today}\n", locale).format(today=stats["today"])
+            + _("Total: {total}", locale).format(total=stats["total"])
         )
         return "osmcount", count_msg
 
-    def _handle_list(self, node_id: str, text: str, locale: Optional[str] = None) -> Tuple[str, str]:
+    def _handle_list(
+        self, node_id: str, text: str, locale: Optional[str] = None
+    ) -> Tuple[str, str]:
         """Handle #osmlist [n] command."""
         # Extract number
         parts = text.split()
@@ -439,8 +464,10 @@ class CommandProcessor:
             return "osmlist", _("📝 No hay notas registradas.", locale)
 
         # Convert UTC timestamps to server timezone for display
-        from .config import TZ
         import pytz
+
+        from .config import TZ
+
         tz = pytz.timezone(TZ)
 
         lines = [_("📝 Últimas {count} notas:", locale).format(count=len(notes))]
@@ -450,8 +477,8 @@ class CommandProcessor:
             created_str = note["created_at"]
             try:
                 # Parse as UTC (stored as UTC in database)
-                if 'Z' in created_str or '+' in created_str or created_str.endswith('UTC'):
-                    created_utc = datetime.fromisoformat(created_str.replace('Z', '+00:00'))
+                if "Z" in created_str or "+" in created_str or created_str.endswith("UTC"):
+                    created_utc = datetime.fromisoformat(created_str.replace("Z", "+00:00"))
                 else:
                     # No timezone info, assume UTC
                     created_utc = datetime.fromisoformat(created_str)
@@ -464,7 +491,11 @@ class CommandProcessor:
             except (ValueError, AttributeError):
                 # Fallback to original format if parsing fails
                 created = datetime.fromisoformat(created_str).strftime("%Y-%m-%d %H:%M")
-            text_preview = note["text_original"][:30] + "..." if len(note["text_original"]) > 30 else note["text_original"]
+            text_preview = (
+                note["text_original"][:30] + "..."
+                if len(note["text_original"]) > 30
+                else note["text_original"]
+            )
             if note["status"] == "sent" and note["osm_note_url"]:
                 lines.append(f"{status_icon} {created}: {text_preview} → {note['osm_note_url']}")
             else:
@@ -488,22 +519,23 @@ class CommandProcessor:
     def _handle_nodes(self, locale: Optional[str] = None) -> Tuple[str, str]:
         """Handle #osmnodes command - list all known nodes in the mesh."""
         import time
-        from datetime import datetime, timedelta
-        
+
         # Get all positions from database
         all_positions = self.db.load_all_positions()
-        
+
         if not all_positions:
-            return "osmnodes", _("📡 No hay nodos conocidos en la red\nNo known nodes in the mesh", locale)
-        
+            return "osmnodes", _(
+                "📡 No hay nodos conocidos en la red\nNo known nodes in the mesh", locale
+            )
+
         # Sort by last seen (most recent first)
         nodes_list = []
         now = time.time()
-        
+
         for node_id, pos_data in all_positions.items():
             received_at = pos_data.get("received_at", 0)
             age_seconds = now - received_at
-            
+
             # Format age
             if age_seconds < 60:
                 age_str = _("{sec}s", locale).format(sec=int(age_seconds))
@@ -513,42 +545,46 @@ class CommandProcessor:
                 age_str = _("{hr}h", locale).format(hr=int(age_seconds / 3600))
             else:
                 age_str = _("{days}d", locale).format(days=int(age_seconds / 86400))
-            
+
             lat = pos_data.get("lat")
             lon = pos_data.get("lon")
             seen_count = pos_data.get("seen_count", 1)
-            
-            nodes_list.append({
-                "node_id": node_id,
-                "lat": lat,
-                "lon": lon,
-                "age": age_seconds,
-                "age_str": age_str,
-                "seen_count": seen_count,
-            })
-        
+
+            nodes_list.append(
+                {
+                    "node_id": node_id,
+                    "lat": lat,
+                    "lon": lon,
+                    "age": age_seconds,
+                    "age_str": age_str,
+                    "seen_count": seen_count,
+                }
+            )
+
         # Sort by most recent first
         nodes_list.sort(key=lambda x: x["age"])
-        
+
         # Build response message
         header = _("📡 Nodos en la red ({count}):\n", locale).format(count=len(nodes_list))
         nodes_msg = []
-        
+
         for i, node in enumerate(nodes_list[:20], 1):  # Limit to 20 nodes
             node_line = f"{i}. {node['node_id']}"
-            if node['lat'] and node['lon']:
+            if node["lat"] and node["lon"]:
                 node_line += f" ({node['lat']:.4f}, {node['lon']:.4f})"
             node_line += f" - {_('visto hace', locale)} {node['age_str']}"
-            if node['seen_count'] > 1:
+            if node["seen_count"] > 1:
                 node_line += f" ({node['seen_count']}x)"
             nodes_msg.append(node_line)
-        
+
         if len(nodes_list) > 20:
             nodes_msg.append(_("\n... y {more} más", locale).format(more=len(nodes_list) - 20))
-        
+
         return "osmnodes", header + "\n".join(nodes_msg)
 
-    def _validate_coordinates(self, lat: float, lon: float, locale: Optional[str] = None) -> Tuple[bool, Optional[str]]:
+    def _validate_coordinates(
+        self, lat: float, lon: float, locale: Optional[str] = None
+    ) -> Tuple[bool, Optional[str]]:
         """
         Validate GPS coordinates.
 
@@ -573,7 +609,9 @@ class CommandProcessor:
 
         return True, None
 
-    def _handle_lang(self, node_id: str, text: str, locale: Optional[str] = None) -> Tuple[str, str]:
+    def _handle_lang(
+        self, node_id: str, text: str, locale: Optional[str] = None
+    ) -> Tuple[str, str]:
         """Handle #osmlang command."""
         parts = text.split()
 
@@ -581,7 +619,9 @@ class CommandProcessor:
         if len(parts) == 1:
             current_lang = self.db.get_user_language(node_id)
             lang_display = "Español" if current_lang == "es" else "English"
-            return "osmlang", _("🌐 Idioma actual / Current language: {lang}", locale).format(lang=lang_display)
+            return "osmlang", _("🌐 Idioma actual / Current language: {lang}", locale).format(
+                lang=lang_display
+            )
 
         # Parse language parameter
         if len(parts) >= 2:
@@ -589,14 +629,19 @@ class CommandProcessor:
 
             # Validate language
             if new_lang not in ["es", "en"]:
-                return "osmlang", _("❌ Idioma inválido. Usa: #osmlang es o #osmlang en\nInvalid language. Use: #osmlang es or #osmlang en", locale)
+                return "osmlang", _(
+                    "❌ Idioma inválido. Usa: #osmlang es o #osmlang en\nInvalid language. Use: #osmlang es or #osmlang en",
+                    locale,
+                )
 
             # Change language
             try:
                 self.db.set_user_language(node_id, new_lang)
                 lang_display = "Español" if new_lang == "es" else "English"
                 # Use the new language for the response
-                return "osmlang", _("✅ Idioma cambiado a {lang} / Language changed to {lang}", new_lang).format(lang=lang_display)
+                return "osmlang", _(
+                    "✅ Idioma cambiado a {lang} / Language changed to {lang}", new_lang
+                ).format(lang=lang_display)
             except Exception as e:
                 logger.error(f"Error changing language for {node_id}: {e}")
                 return "osmlang", _("❌ Error al cambiar idioma / Error changing language", locale)
@@ -604,7 +649,9 @@ class CommandProcessor:
         # Fallback
         current_lang = self.db.get_user_language(node_id)
         lang_display = "Español" if current_lang == "es" else "English"
-        return "osmlang", _("🌐 Idioma actual / Current language: {lang}", locale).format(lang=lang_display)
+        return "osmlang", _("🌐 Idioma actual / Current language: {lang}", locale).format(
+            lang=lang_display
+        )
 
     def _handle_osmnote(
         self,
@@ -625,8 +672,7 @@ class CommandProcessor:
         # Check message length
         if len(text) > MESHTASTIC_MAX_MESSAGE_LENGTH:
             return "osmnote_reject", MSG_REJECT_MESSAGE_TOO_LONG(
-                max_len=MESHTASTIC_MAX_MESSAGE_LENGTH,
-                locale=locale
+                max_len=MESHTASTIC_MAX_MESSAGE_LENGTH, locale=locale
             )
 
         # Check if text is empty (only hashtag)
@@ -638,9 +684,7 @@ class CommandProcessor:
         # Position from message (node_info) when gateway has no recent position packet from this node.
         # node_info can be old, so we use it but always mark as approximate and do not update cache.
         use_message_position = (
-            position_source == "node_info"
-            and msg_lat is not None
-            and msg_lon is not None
+            position_source == "node_info" and msg_lat is not None and msg_lon is not None
         )
 
         if use_message_position:
@@ -669,16 +713,13 @@ class CommandProcessor:
                 # Use default position for Bogotá if no GPS available
                 default_lat = 4.6097
                 default_lon = -74.0817
-                logger.warning(f"GPS validation disabled - using default position for {node_id}: ({default_lat}, {default_lon})")
+                logger.warning(
+                    f"GPS validation disabled - using default position for {node_id}: ({default_lat}, {default_lon})"
+                )
                 position = Position(
-                    lat=default_lat,
-                    lon=default_lon,
-                    received_at=time.time(),
-                    seen_count=1
+                    lat=default_lat, lon=default_lon, received_at=time.time(), seen_count=1
                 )
             # Skip GPS validation checks
-            lat = position.lat
-            lon = position.lon
         else:
             # Normal GPS validation flow (when not using message position from node_info)
             if not position:
@@ -687,13 +728,14 @@ class CommandProcessor:
                     wait_time = int(DEVICE_UPTIME_GPS_WAIT - device_uptime)
                     if wait_time > 0:
                         return "osmnote_reject", MSG_REJECT_NO_GPS_RECENT_START(
-                            wait_time=wait_time,
-                            locale=locale
+                            wait_time=wait_time, locale=locale
                         )
                 return "osmnote_reject", MSG_REJECT_NO_GPS(locale=locale)
 
             # Validate coordinates
-            is_valid, error_msg = self._validate_coordinates(position.lat, position.lon, locale=locale)
+            is_valid, error_msg = self._validate_coordinates(
+                position.lat, position.lon, locale=locale
+            )
             if not is_valid:
                 return "osmnote_reject", error_msg
 
@@ -706,8 +748,7 @@ class CommandProcessor:
                         wait_time = int(DEVICE_UPTIME_GPS_WAIT - device_uptime)
                         if wait_time > 0:
                             return "osmnote_reject", MSG_REJECT_NO_GPS_RECENT_START(
-                                wait_time=wait_time,
-                                locale=locale
+                                wait_time=wait_time, locale=locale
                             )
                     return "osmnote_reject", MSG_REJECT_STALE_GPS(locale=locale)
 

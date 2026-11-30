@@ -1,10 +1,11 @@
 """Tests for message length validation."""
 
 import pytest
+
 from gateway.commands import CommandProcessor
+from gateway.config import MESHTASTIC_MAX_MESSAGE_LENGTH
 from gateway.database import Database
 from gateway.position_cache import PositionCache
-from gateway.config import MESHTASTIC_MAX_MESSAGE_LENGTH
 
 
 @pytest.fixture
@@ -30,12 +31,12 @@ def test_message_length_within_limit(processor, position_cache):
     """Test that messages within limit are accepted."""
     node_id = "test_node"
     position_cache.update(node_id, 4.6097, -74.0817)
-    
+
     # Message at limit
     short_message = "a" * MESHTASTIC_MAX_MESSAGE_LENGTH
     cmd_type, response = processor.process_message(node_id, f"#osmnote {short_message}")
     assert cmd_type == "osmnote_queued"
-    
+
     # Message under limit
     shorter_message = "a" * (MESHTASTIC_MAX_MESSAGE_LENGTH - 10)
     cmd_type, response = processor.process_message(node_id, f"#osmnote {shorter_message}")
@@ -46,7 +47,7 @@ def test_message_length_over_limit(processor, position_cache):
     """Test that messages over limit are rejected."""
     node_id = "test_node"
     position_cache.update(node_id, 4.6097, -74.0817)
-    
+
     # Message over limit
     long_message = "a" * (MESHTASTIC_MAX_MESSAGE_LENGTH + 1)
     cmd_type, response = processor.process_message(node_id, f"#osmnote {long_message}")
@@ -59,7 +60,7 @@ def test_message_length_exact_limit(processor, position_cache):
     """Test message at exact limit."""
     node_id = "test_node"
     position_cache.update(node_id, 4.6097, -74.0817)
-    
+
     # Message exactly at limit (after removing #osmnote prefix)
     message_text = "a" * MESHTASTIC_MAX_MESSAGE_LENGTH
     cmd_type, response = processor.process_message(node_id, f"#osmnote {message_text}")

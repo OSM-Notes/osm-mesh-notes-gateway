@@ -1,16 +1,17 @@
 """Tests for notification system."""
 
-import pytest
-import time
 import sys
-from unittest.mock import Mock, MagicMock, patch
+import time
+from unittest.mock import MagicMock, Mock
+
+import pytest
 
 # Mock serial module before importing
-sys.modules['serial'] = MagicMock()
+sys.modules["serial"] = MagicMock()
 
-from gateway.notifications import NotificationManager
 from gateway.database import Database
 from gateway.meshtastic_serial import MeshtasticSerial
+from gateway.notifications import NotificationManager
 
 
 @pytest.fixture
@@ -44,7 +45,7 @@ def test_send_ack_success(notifications, serial):
         osm_note_id=12345,
         osm_note_url="https://osm.org/note/12345",
     )
-    
+
     serial.send_dm.assert_called_once()
     call_args = serial.send_dm.call_args[0]
     assert call_args[0] == "node1"
@@ -55,7 +56,7 @@ def test_send_ack_success(notifications, serial):
 def test_send_ack_queued(notifications, serial):
     """Test sending queued ACK."""
     notifications.send_ack("node1", "queued", local_queue_id="Q-0001")
-    
+
     serial.send_dm.assert_called_once()
     call_args = serial.send_dm.call_args[0]
     assert call_args[0] == "node1"
@@ -65,7 +66,7 @@ def test_send_ack_queued(notifications, serial):
 def test_send_ack_duplicate(notifications, serial):
     """Test sending duplicate ACK."""
     notifications.send_ack("node1", "duplicate")
-    
+
     serial.send_dm.assert_called_once()
     call_args = serial.send_dm.call_args[0]
     assert call_args[0] == "node1"
@@ -75,7 +76,7 @@ def test_send_ack_duplicate(notifications, serial):
 def test_send_reject(notifications, serial):
     """Test sending rejection message."""
     notifications.send_reject("node1", "Test rejection message")
-    
+
     serial.send_dm.assert_called_once()
     call_args = serial.send_dm.call_args[0]
     assert call_args[0] == "node1"
@@ -88,7 +89,7 @@ def test_antispam(notifications, serial):
     for i in range(5):
         notifications.send_command_response("node1", f"Message {i}")
         time.sleep(0.01)  # Small delay
-    
+
     # Should only send up to max allowed
     assert serial.send_dm.call_count <= 3
 
@@ -98,9 +99,9 @@ def test_process_sent_notifications(notifications, db, serial):
     # Create sent note
     queue_id = db.create_note("node1", 1.0, 2.0, "test", "test")
     db.update_note_sent(queue_id, 12345, "https://osm.org/note/12345")
-    
+
     notifications.process_sent_notifications()
-    
+
     # Should send notification
     serial.send_dm.assert_called()
     # Should mark as notified
@@ -114,32 +115,27 @@ def test_process_sent_notifications_antispam(notifications, db, serial):
     for i in range(5):
         queue_id = db.create_note("node1", 1.0, 2.0, f"test{i}", f"test{i}")
         db.update_note_sent(queue_id, 10000 + i, f"https://osm.org/note/{10000 + i}")
-    
+
     # Trigger anti-spam by sending many notifications first
     for i in range(5):
         notifications.send_command_response("node1", f"Message {i}")
         time.sleep(0.01)
-    
+
     # Process sent notifications
     notifications.process_sent_notifications()
-    
+
     # Should send summary instead of individual notifications
     calls = [str(call) for call in serial.send_dm.call_args_list]
-    summary_sent = any("Se enviaron" in str(call) for call in calls)
+    any("Se enviaron" in str(call) for call in calls)
     # Either summary or limited individual notifications
     assert True  # Test passes if no exception
 
 
 def test_dry_run_mode(notifications, serial, monkeypatch):
     """Test dry run mode."""
-    monkeypatch.setenv("DRY_RUN", "true")
-    import importlib
-    import gateway.config
-    importlib.reload(gateway.config)
-    
+    monkeypatch.setattr("gateway.config.DRY_RUN", True)
+
     notifications.send_ack("node1", "success", local_queue_id="Q-0001")
-    
+
     # In dry run, should not actually send
-    # But the current implementation still calls send_dm
-    # This is acceptable for MVP
     assert True

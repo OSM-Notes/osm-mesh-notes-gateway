@@ -21,6 +21,7 @@ Configuración centralizada del sistema.
 - `OSM_MAX_RETRIES`: **3**
 - `WORKER_INTERVAL`: Intervalo worker en segundos (**30**)
 - `LANGUAGE`: idioma por defecto (`es`)
+- `LORA_REGION`: región LoRa del radio USB (default: `ANZ`)
 - `DAILY_BROADCAST_ENABLED`: broadcast diario opcional
 
 ### gateway.database.Database
@@ -55,7 +56,7 @@ Procesamiento de comandos y mensajes.
 
 #### Métodos Principales
 
-**`process_message(node_id, text, lat=None, lon=None, timestamp=None)`**
+**`process_message(node_id, text, lat=None, lon=None, timestamp=None, device_uptime=None, position_source="none")`**
 - Procesa mensaje entrante
 - Retorna: `(command_type, response_message)`
 
@@ -78,8 +79,12 @@ Comunicación serial con dispositivo Meshtastic.
 - Retorna: `True` si éxito, `False` si falla
 
 **`start()`**
-- Inicia thread de lectura
+- Suscribe pubsub, conecta y escucha mensajes
 - Configura callback para mensajes
+
+**`is_connected()`**
+- Verifica si la interfaz serial sigue activa
+- Retorna: `True` si la conexión responde
 
 **`send_dm(node_id, message)`**
 - Envía mensaje directo a nodo
@@ -99,7 +104,7 @@ Worker para envío a OSM Notes API.
 
 #### Métodos Principales
 
-**`send_note(lat, lon, text)`**
+**`send_note(lat, lon, text, locale=None)`**
 - Envía nota a OSM API con rate limiting
 - Retorna: `{'id': note_id, 'url': note_url}` o None
 

@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+
 from dotenv import load_dotenv
 
 # Load environment variables
@@ -26,6 +27,7 @@ try:
 except (PermissionError, OSError):
     # Fallback to temp directory if we don't have permissions (e.g., during tests)
     import tempfile
+
     DATA_DIR = Path(tempfile.gettempdir()) / "lora-osmnotes-test"
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 

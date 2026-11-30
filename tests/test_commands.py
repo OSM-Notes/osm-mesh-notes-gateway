@@ -1,8 +1,8 @@
 """Tests for command processing."""
 
-import pytest
 import time
-from unittest.mock import Mock, MagicMock
+
+import pytest
 
 from gateway.commands import CommandProcessor
 from gateway.database import Database
@@ -51,11 +51,11 @@ def test_extract_osmnote_word_boundary_bug(processor):
     # After fix: returns None (correct - not a valid #osmnote command)
     result = processor.extract_osmnote("#osmnotetest")
     assert result is None, "Should not match #osmnote when followed by text without space"
-    
+
     # But with space it should work
     result2 = processor.extract_osmnote("#osmnote test")
     assert result2 == "test"
-    
+
     # Edge case: at end of string should work
     result3 = processor.extract_osmnote("#osmnote")
     assert result3 == ""
@@ -65,7 +65,7 @@ def test_osmnote_empty_text(processor, db, position_cache):
     """Test osmnote with empty text."""
     node_id = "test_node"
     position_cache.update(node_id, 1.0, 2.0)
-    
+
     cmd_type, response = processor.process_message(node_id, "#osmnote")
     assert cmd_type == "osmnote_reject"
     assert "Falta el texto" in response
@@ -74,7 +74,7 @@ def test_osmnote_empty_text(processor, db, position_cache):
 def test_osmnote_no_gps(processor, db):
     """Test osmnote without GPS."""
     node_id = "test_node"
-    
+
     cmd_type, response = processor.process_message(node_id, "#osmnote test message")
     assert cmd_type == "osmnote_reject"
     assert "no hay GPS" in response
@@ -83,6 +83,7 @@ def test_osmnote_no_gps(processor, db):
 def test_osmnote_stale_gps(processor, db, position_cache):
     """Test osmnote with stale GPS."""
     from gateway.config import POS_MAX
+
     node_id = "test_node"
     position_cache.update(node_id, 1.0, 2.0)
     # Simulate old position (older than POS_MAX)
@@ -130,11 +131,11 @@ def test_osmnote_duplicate(processor, db, position_cache):
     """Test duplicate detection."""
     node_id = "test_node"
     position_cache.update(node_id, 1.0, 2.0)
-    
+
     # First note
     cmd_type1, response1 = processor.process_message(node_id, "#osmnote test")
     assert cmd_type1 == "osmnote_queued"
-    
+
     # Duplicate (same text, same location, same time bucket)
     cmd_type2, response2 = processor.process_message(node_id, "#osmnote test")
     assert cmd_type2 == "osmnote_duplicate"
@@ -146,6 +147,7 @@ def test_osmhelp(processor):
     assert cmd_type == "osmhelp"
     assert response is not None
     assert "#osmnote" in response
+
 
 def test_osmmorehelp(processor):
     """Test #osmmorehelp command."""
@@ -170,7 +172,6 @@ def test_osmstatus(processor):
 
 def test_osmstatus_with_sent_note(processor, db):
     """Rich status includes last send info after a note is marked sent."""
-    from datetime import datetime
 
     node_id = "test_node"
     qid = db.create_note(node_id, 1.0, 2.0, "hello", "hello")
@@ -185,11 +186,11 @@ def test_osmstatus_with_sent_note(processor, db):
 def test_osmcount(processor, db):
     """Test #osmcount command."""
     node_id = "test_node"
-    
+
     # Create some notes
     db.create_note(node_id, 1.0, 2.0, "test1", "test1")
     db.create_note(node_id, 1.0, 2.0, "test2", "test2")
-    
+
     cmd_type, response = processor.process_message(node_id, "#osmcount")
     assert cmd_type == "osmcount"
     assert response is not None
@@ -199,11 +200,11 @@ def test_osmcount(processor, db):
 def test_osmlist(processor, db):
     """Test #osmlist command."""
     node_id = "test_node"
-    
+
     # Create some notes
     db.create_note(node_id, 1.0, 2.0, "test1", "test1")
     db.create_note(node_id, 1.0, 2.0, "test2", "test2")
-    
+
     cmd_type, response = processor.process_message(node_id, "#osmlist")
     assert cmd_type == "osmlist"
     assert "notas:" in response
@@ -212,10 +213,10 @@ def test_osmlist(processor, db):
 def test_osmqueue(processor, db):
     """Test #osmqueue command."""
     node_id = "test_node"
-    
+
     # Create pending note
     db.create_note(node_id, 1.0, 2.0, "test", "test")
-    
+
     cmd_type, response = processor.process_message(node_id, "#osmqueue")
     assert cmd_type == "osmqueue"
     assert response is not None
@@ -226,14 +227,14 @@ def test_osmnote_rate_limiting(processor, position_cache):
     """Test that rate limiting is applied to osmnote commands."""
     node_id = "test_node"
     position_cache.update(node_id, 4.6097, -74.0817)
-    
+
     from gateway.config import USER_RATE_LIMIT_MAX_MESSAGES
-    
+
     # Send messages up to limit
     for i in range(USER_RATE_LIMIT_MAX_MESSAGES):
         cmd_type, response = processor.process_message(node_id, f"#osmnote test {i}")
         assert cmd_type == "osmnote_queued"
-    
+
     # Next message should be rate limited
     cmd_type, response = processor.process_message(node_id, "#osmnote test final")
     assert cmd_type == "osmnote_reject"
@@ -243,9 +244,9 @@ def test_osmnote_rate_limiting(processor, position_cache):
 def test_osmnote_no_rate_limit_on_help(processor):
     """Test that help commands are not rate limited."""
     node_id = "test_node"
-    
+
     # Send many help commands - should all work
-    for i in range(10):
+    for _i in range(10):
         cmd_type, response = processor.process_message(node_id, "#osmhelp")
         assert cmd_type == "osmhelp"
         assert response is not None
@@ -261,18 +262,18 @@ def test_osmnodes_empty(processor):
 def test_osmnodes_with_positions(processor, db, position_cache):
     """Test #osmnodes command with known nodes."""
     import time
-    
+
     # Add some positions to the cache
     node1 = "node1"
     node2 = "node2"
     node3 = "node3"
-    
+
     position_cache.update(node1, 4.6097, -74.0817)
     time.sleep(0.1)  # Small delay to ensure different timestamps
     position_cache.update(node2, 4.6100, -74.0820)
     time.sleep(0.1)
     position_cache.update(node3, 4.6105, -74.0825)
-    
+
     cmd_type, response = processor.process_message("test_node", "#osmnodes")
     assert cmd_type == "osmnodes"
     assert "Nodos en la red" in response or "nodes in the mesh" in response.lower()
@@ -286,13 +287,13 @@ def test_osmnodes_with_positions(processor, db, position_cache):
 def test_osmnodes_limits_to_20(processor, db, position_cache):
     """Test that #osmnodes limits output to 20 nodes."""
     import time
-    
+
     # Add more than 20 nodes
     for i in range(25):
         node_id = f"node{i}"
         position_cache.update(node_id, 4.6097 + i * 0.0001, -74.0817 + i * 0.0001)
         time.sleep(0.01)  # Small delay
-    
+
     cmd_type, response = processor.process_message("test_node", "#osmnodes")
     assert cmd_type == "osmnodes"
     assert "... y" in response or "... and" in response.lower()

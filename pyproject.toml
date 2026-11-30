@@ -75,7 +75,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]  # unused imports allowed in __init__.py
-"tests/*" = ["E501"]  # allow long lines in tests
+"tests/*" = ["E501", "E402"]  # allow long lines; mock setup before gateway imports
 
 [tool.ruff.lint.isort]
 known-first-party = ["gateway"]

@@ -1,7 +1,9 @@
 """Tests for edge cases in database operations."""
 
-import pytest
 import time
+
+import pytest
+
 from gateway.database import Database
 
 
@@ -35,11 +37,11 @@ def test_get_node_notes_empty(db):
 def test_get_node_notes_with_limit(db):
     """Test getting notes with limit."""
     node_id = "test_node"
-    
+
     # Create 10 notes
     for i in range(10):
         db.create_note(node_id, 1.0, 2.0, f"test{i}", f"test{i}")
-    
+
     # Get with limit
     notes = db.get_node_notes(node_id, limit=5)
     assert len(notes) == 5
@@ -48,14 +50,14 @@ def test_get_node_notes_with_limit(db):
 def test_get_node_notes_exclude_pending(db):
     """Test getting notes excluding pending."""
     node_id = "test_node"
-    
+
     # Create notes
     queue_id1 = db.create_note(node_id, 1.0, 2.0, "test1", "test1")
-    queue_id2 = db.create_note(node_id, 1.0, 2.0, "test2", "test2")
-    
+    db.create_note(node_id, 1.0, 2.0, "test2", "test2")
+
     # Mark one as sent
     db.update_note_sent(queue_id1, 12345, "https://osm.org/note/12345")
-    
+
     # Get notes excluding pending
     notes = db.get_node_notes(node_id, limit=10, include_pending=False)
     assert len(notes) == 1
@@ -73,7 +75,7 @@ def test_get_total_queue_size(db):
     # Create pending notes
     db.create_note("node1", 1.0, 2.0, "test1", "test1")
     db.create_note("node2", 1.0, 2.0, "test2", "test2")
-    
+
     size = db.get_total_queue_size()
     assert size == 2
 
@@ -83,7 +85,7 @@ def test_get_pending_for_notification(db):
     # Create sent note
     queue_id = db.create_note("node1", 1.0, 2.0, "test", "test")
     db.update_note_sent(queue_id, 12345, "https://osm.org/note/12345")
-    
+
     pending = db.get_pending_for_notification()
     assert len(pending) == 1
     assert pending[0]["local_queue_id"] == queue_id
@@ -94,9 +96,9 @@ def test_mark_notified_sent(db):
     """Test marking note as notified."""
     queue_id = db.create_note("node1", 1.0, 2.0, "test", "test")
     db.update_note_sent(queue_id, 12345, "https://osm.org/note/12345")
-    
+
     db.mark_notified_sent(queue_id)
-    
+
     note = db.get_note_by_queue_id(queue_id)
     assert note["notified_sent"] == 1
 
@@ -127,19 +129,19 @@ def test_check_duplicate_different_time_bucket(db):
     node_id = "test_node"
     text = "test message"
     lat, lon = 1.0, 2.0
-    
+
     # Create first note - will be in current time bucket
-    import time
     import gateway.config
+
     current_time = time.time()
     current_bucket = int(current_time / gateway.config.DEDUP_TIME_BUCKET_SECONDS)
-    
+
     db.create_note(node_id, lat, lon, text, text)
-    
+
     # Check duplicate in same bucket
     is_dup1 = db.check_duplicate(node_id, text, lat, lon, current_bucket)
     assert is_dup1, "Should be duplicate in same bucket"
-    
+
     # Check duplicate in different bucket (should not be duplicate)
     # Use a bucket far in the future
     future_bucket = current_bucket + 1000
