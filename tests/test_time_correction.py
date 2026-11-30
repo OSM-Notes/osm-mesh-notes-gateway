@@ -10,6 +10,18 @@ from gateway.database import Database
 from gateway.main import Gateway
 
 
+def _created_at(db, queue_id):
+    with db._get_connection() as conn:
+        row = conn.execute(
+            "SELECT created_at FROM notes WHERE local_queue_id = ?", (queue_id,)
+        ).fetchone()
+    return row["created_at"]
+
+
+def _shift_seconds(before, after):
+    return (datetime.fromisoformat(after) - datetime.fromisoformat(before)).total_seconds()
+
+
 @pytest.fixture
 def db(tmp_path):
     """Create temporary database."""
@@ -226,12 +238,10 @@ def test_check_and_apply_time_correction_not_synchronized(
     mock_ntp_check.return_value = False
 
     gateway = Gateway()
-    # Ensure flag is False before test
-    gateway.db.set_time_correction_applied(False)
     gateway._check_and_apply_time_correction()
 
-    # Should not mark correction as applied
-    assert gateway.db.get_time_correction_applied() is False
+    # Still waiting for NTP; this process may try again.
+    assert gateway._time_correction_applied is False
 
 
 @patch("gateway.main.MeshtasticSerial")
@@ -246,19 +256,20 @@ def test_check_and_apply_time_correction_small_offset(
     mock_position_cache.return_value = Mock()
     mock_ntp_check.return_value = True
 
-    # Use real time for initialization
-    real_time = time.time()
-    startup_ts = real_time - 30  # Only 30 seconds offset
-
     gateway = Gateway()
-    gateway.db.set_startup_timestamp(startup_ts)
+    note_id = gateway.db.create_note("node1", 1.0, 2.0, "test", "test")
+    original_time = _created_at(gateway.db, note_id)
 
-    # Mock time.time() only for the _check_and_apply_time_correction method
-    with patch("gateway.main.time.time", return_value=real_time):
+    # 30s wall step and no monotonic advance: a real jump, still under 60s.
+    gateway._startup_wall = 1_000_000.0
+    gateway._startup_monotonic = 0.0
+    with patch("gateway.main.time.time", return_value=1_000_030.0), patch(
+        "gateway.main.time.monotonic", return_value=0.0
+    ):
         gateway._check_and_apply_time_correction()
 
-    # Should mark as applied but not actually adjust (small offset)
-    assert gateway.db.get_time_correction_applied() is True
+    assert gateway._time_correction_applied is True
+    assert _created_at(gateway.db, note_id) == original_time
 
 
 @patch("gateway.main.MeshtasticSerial")
@@ -273,35 +284,21 @@ def test_check_and_apply_time_correction_large_offset(
     mock_position_cache.return_value = Mock()
     mock_ntp_check.return_value = True
 
-    # Use real time for initialization
-    real_time = time.time()
-    startup_ts = real_time - 7200  # 2 hours offset
-
     gateway = Gateway()
-    gateway.db.set_startup_timestamp(startup_ts)
-
-    # Create pending note
     note_id = gateway.db.create_note("node1", 1.0, 2.0, "test", "test")
+    original_time = _created_at(gateway.db, note_id)
 
-    # Get original timestamp
-    with gateway.db._get_connection() as conn:
-        cursor = conn.execute("SELECT created_at FROM notes WHERE local_queue_id = ?", (note_id,))
-        original_time = cursor.fetchone()["created_at"]
-
-    # Mock time.time() only for the _check_and_apply_time_correction method
-    with patch("gateway.main.time.time", return_value=real_time):
+    # Two-hour wall step with the monotonic clock held still: the jump is 7200s.
+    gateway._startup_wall = 1_000_000.0
+    gateway._startup_monotonic = 0.0
+    with patch("gateway.main.time.time", return_value=1_007_200.0), patch(
+        "gateway.main.time.monotonic", return_value=0.0
+    ):
         gateway._check_and_apply_time_correction()
 
-    # Should mark as applied
-    assert gateway.db.get_time_correction_applied() is True
-
-    # Verify note timestamp was adjusted
-    with gateway.db._get_connection() as conn:
-        cursor = conn.execute("SELECT created_at FROM notes WHERE local_queue_id = ?", (note_id,))
-        new_time = cursor.fetchone()["created_at"]
-
-    # Timestamps should be different (adjusted by ~7200 seconds)
-    assert original_time != new_time
+    assert gateway._time_correction_applied is True
+    diff = _shift_seconds(original_time, _created_at(gateway.db, note_id))
+    assert abs(diff - 7200.0) < 1.0
 
 
 @patch("gateway.main.MeshtasticSerial")
@@ -317,24 +314,20 @@ def test_check_and_apply_time_correction_already_applied(
     mock_ntp_check.return_value = True
 
     gateway = Gateway()
-    gateway.db.set_time_correction_applied(True)
+    gateway._time_correction_applied = True
+    gateway._startup_wall = 1_000_000.0
+    gateway._startup_monotonic = 0.0
 
-    # Create pending note
     note_id = gateway.db.create_note("node1", 1.0, 2.0, "test", "test")
+    original_time = _created_at(gateway.db, note_id)
 
-    # Get original timestamp
-    with gateway.db._get_connection() as conn:
-        cursor = conn.execute("SELECT created_at FROM notes WHERE local_queue_id = ?", (note_id,))
-        original_time = cursor.fetchone()["created_at"]
+    # A later jump in the same process must not be applied again.
+    with patch("gateway.main.time.time", return_value=1_003_900.0), patch(
+        "gateway.main.time.monotonic", return_value=300.0
+    ):
+        gateway._check_and_apply_time_correction()
 
-    gateway._check_and_apply_time_correction()
-
-    # Verify note timestamp was NOT changed (already applied)
-    with gateway.db._get_connection() as conn:
-        cursor = conn.execute("SELECT created_at FROM notes WHERE local_queue_id = ?", (note_id,))
-        new_time = cursor.fetchone()["created_at"]
-
-    assert original_time == new_time
+    assert _created_at(gateway.db, note_id) == original_time
 
 
 @patch("gateway.main.MeshtasticSerial")
@@ -349,45 +342,113 @@ def test_check_and_apply_time_correction_only_pending(
     mock_position_cache.return_value = Mock()
     mock_ntp_check.return_value = True
 
-    # Use real time for initialization
-    real_time = time.time()
-    startup_ts = real_time - 7200  # 2 hours offset
-
     gateway = Gateway()
-    gateway.db.set_startup_timestamp(startup_ts)
+    gateway._startup_wall = 1_000_000.0
+    gateway._startup_monotonic = 0.0
 
-    # Create both pending and sent notes
     pending_id = gateway.db.create_note("node1", 1.0, 2.0, "pending", "pending")
     sent_id = gateway.db.create_note("node2", 3.0, 4.0, "sent", "sent")
 
-    # Mark one as sent
     with gateway.db._get_connection() as conn:
         conn.execute("UPDATE notes SET status = 'sent' WHERE local_queue_id = ?", (sent_id,))
         conn.commit()
 
-    # Get original timestamps
-    with gateway.db._get_connection() as conn:
-        cursor = conn.execute(
-            "SELECT created_at FROM notes WHERE local_queue_id = ?", (pending_id,)
-        )
-        original_pending_time = cursor.fetchone()["created_at"]
+    original_pending_time = _created_at(gateway.db, pending_id)
+    original_sent_time = _created_at(gateway.db, sent_id)
 
-        cursor = conn.execute("SELECT created_at FROM notes WHERE local_queue_id = ?", (sent_id,))
-        original_sent_time = cursor.fetchone()["created_at"]
-
-    # Mock time.time() only for the _check_and_apply_time_correction method
-    with patch("gateway.main.time.time", return_value=real_time):
+    with patch("gateway.main.time.time", return_value=1_007_200.0), patch(
+        "gateway.main.time.monotonic", return_value=0.0
+    ):
         gateway._check_and_apply_time_correction()
 
-    # Verify pending note was adjusted
-    with gateway.db._get_connection() as conn:
-        cursor = conn.execute(
-            "SELECT created_at FROM notes WHERE local_queue_id = ?", (pending_id,)
-        )
-        new_pending_time = cursor.fetchone()["created_at"]
+    assert (
+        abs(_shift_seconds(original_pending_time, _created_at(gateway.db, pending_id)) - 7200.0)
+        < 1.0
+    )
+    assert _created_at(gateway.db, sent_id) == original_sent_time
 
-        cursor = conn.execute("SELECT created_at FROM notes WHERE local_queue_id = ?", (sent_id,))
-        new_sent_time = cursor.fetchone()["created_at"]
 
-    assert original_pending_time != new_pending_time
-    assert original_sent_time == new_sent_time  # Sent note not adjusted
+@patch("gateway.main.MeshtasticSerial")
+@patch("gateway.main.PositionCache")
+@patch("gateway.main.Gateway._is_ntp_synchronized")
+def test_one_hour_jump_after_five_minutes_excludes_uptime(
+    mock_ntp_check, mock_position_cache, mock_meshtastic_serial
+):
+    """A 1h NTP step after 5 min uptime shifts notes by ~3600s, not ~3900s."""
+    mock_meshtastic_serial.return_value = Mock()
+    mock_position_cache.return_value = Mock()
+    mock_ntp_check.return_value = True
+
+    gateway = Gateway()
+    note_id = gateway.db.create_note("node1", 1.0, 2.0, "jump", "jump")
+    original_time = _created_at(gateway.db, note_id)
+
+    gateway._startup_wall = 1_000_000.0
+    gateway._startup_monotonic = 1_000.0
+    with patch("gateway.main.time.time", return_value=1_000_000.0 + 300.0 + 3600.0), patch(
+        "gateway.main.time.monotonic", return_value=1_000.0 + 300.0
+    ):
+        gateway._check_and_apply_time_correction()
+
+    diff = _shift_seconds(original_time, _created_at(gateway.db, note_id))
+    assert abs(diff - 3600.0) < 1.0
+    assert abs(diff - 3900.0) > 60.0
+
+
+@patch("gateway.main.MeshtasticSerial")
+@patch("gateway.main.PositionCache")
+@patch("gateway.main.Gateway._is_ntp_synchronized")
+def test_two_minutes_uptime_without_jump_does_not_adjust(
+    mock_ntp_check, mock_position_cache, mock_meshtastic_serial
+):
+    """Two minutes of uptime with no clock step leaves pending notes unchanged."""
+    mock_meshtastic_serial.return_value = Mock()
+    mock_position_cache.return_value = Mock()
+    mock_ntp_check.return_value = True
+
+    gateway = Gateway()
+    note_id = gateway.db.create_note("node1", 1.0, 2.0, "steady", "steady")
+    original_time = _created_at(gateway.db, note_id)
+
+    gateway._startup_wall = 2_000_000.0
+    gateway._startup_monotonic = 10.0
+    with patch("gateway.main.time.time", return_value=2_000_000.0 + 120.0), patch(
+        "gateway.main.time.monotonic", return_value=10.0 + 120.0
+    ):
+        gateway._check_and_apply_time_correction()
+
+    assert _created_at(gateway.db, note_id) == original_time
+    assert gateway._time_correction_applied is True
+
+
+@patch("gateway.main.MeshtasticSerial")
+@patch("gateway.main.PositionCache")
+@patch("gateway.main.Gateway._is_ntp_synchronized")
+def test_second_startup_large_jump_still_adjusts(
+    mock_ntp_check, mock_position_cache, mock_meshtastic_serial
+):
+    """A new process corrects a large jump even if SQLite already says applied."""
+    mock_meshtastic_serial.return_value = Mock()
+    mock_position_cache.return_value = Mock()
+    mock_ntp_check.return_value = True
+
+    first = Gateway()
+    first.db.set_time_correction_applied(True)
+    first._time_correction_applied = True
+
+    second = Gateway()
+    assert second.db.get_time_correction_applied() is True
+    assert second._time_correction_applied is False
+
+    note_id = second.db.create_note("node1", 1.0, 2.0, "restart", "restart")
+    original_time = _created_at(second.db, note_id)
+    second._startup_wall = 5_000_000.0
+    second._startup_monotonic = 50.0
+    with patch("gateway.main.time.time", return_value=5_000_000.0 + 3600.0 + 180.0), patch(
+        "gateway.main.time.monotonic", return_value=50.0 + 180.0
+    ):
+        second._check_and_apply_time_correction()
+
+    diff = _shift_seconds(original_time, _created_at(second.db, note_id))
+    assert abs(diff - 3600.0) < 1.0
+    assert second._time_correction_applied is True

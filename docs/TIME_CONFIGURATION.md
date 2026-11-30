@@ -139,17 +139,17 @@ Cuando el servidor se conecta a Internet por primera vez después de arrancar si
 
 Esta funcionalidad **está implementada** en el sistema. El gateway automáticamente:
 
-1. **Guarda timestamp de arranque**: Al iniciar el servicio, guarda `time.time()` en la tabla `system_state`
-2. **Detecta primera sincronización NTP**: En cada ciclo del worker thread, verifica si NTP está sincronizado usando `timedatectl`
-3. **Calcula desfase**: Compara el tiempo actual (correcto después de NTP) con el timestamp de arranque guardado
-4. **Aplica corrección solo a notas pendientes**: Solo ajusta timestamps de notas con `status='pending'` que fueron creadas antes de la sincronización
-5. **No toca notas enviadas**: No modifica `created_at` de notas con `status='sent'` (ya están en OSM con su timestamp original)
+1. **Guarda dos relojes al arrancar**: el reloj de pared (`time.time()`) y un reloj monotónico (`time.monotonic()`), en memoria del proceso. El reloj de pared también queda en `system_state` como `startup_timestamp`.
+2. **Detecta sincronización NTP**: en cada ciclo del worker, mientras este proceso no haya decidido, consulta `timedatectl` (`System clock synchronized: yes`).
+3. **Mide solo el salto**: el desfase es `(time.time() - reloj_pared_arranque) - (monotonic_ahora - monotonic_arranque)`. El tiempo que el proceso lleva encendido no forma parte del salto.
+4. **Aplica la corrección solo si hace falta**: si el valor absoluto es mayor de 60 s, suma ese desfase únicamente a `created_at` de notas `pending`. Un salto menor de 60 s no ajusta nada.
+5. **No toca notas enviadas**: no modifica `created_at` de notas con `status='sent'` (ya están en OSM con su timestamp original).
 
 **Características:**
-- Solo corrige si el desfase es significativo (> 60 segundos)
-- Solo se aplica una vez por sesión (usa bandera `time_correction_applied`)
-- Ignora offsets muy pequeños (< 1 segundo)
-- Funciona automáticamente sin configuración adicional
+- La decisión queda en memoria de este proceso. Un reinicio puede corregir otra vez; no se bloquea para siempre con `time_correction_applied` en SQLite.
+- Solo corrige si el salto es mayor de 60 segundos.
+- El ajuste en la base ignora desfases menores de 1 segundo.
+- Funciona automáticamente sin configuración adicional.
 
 **Nota**: Aunque esta funcionalidad está disponible, se recomienda usar RTC hardware como solución principal para despliegues sin Internet constante, ya que evita el problema desde el inicio.
 

@@ -230,7 +230,7 @@ PRAGMAs: `WAL`, `synchronous=FULL`.
 
 - `position_cache`: GPS persistente por nodo
 - `user_preferences`: idioma por `node_id`
-- `system_state`: broadcast diario, startup timestamp, corrección NTP
+- `system_state`: broadcast diario, reloj de pared de arranque (`startup_timestamp`)
 
 ---
 
@@ -250,7 +250,7 @@ PRAGMAs: `WAL`, `synchronous=FULL`.
 
 ## 13. Tiempo / NTP
 
-En despliegues sin reloj estable, al arrancar se guarda `startup_timestamp`. Cuando NTP sincroniza (`timedatectl`), si el offset es > 60 s se ajustan solo notas `pending`. Ver `docs/TIME_CONFIGURATION.md`.
+En despliegues sin reloj estable, al arrancar el proceso guarda el reloj de pared y un reloj monotónico. Cuando `timedatectl` indica reloj sincronizado, el desfase es `(time.time() - reloj_pared_arranque) - (monotonic_ahora - monotonic_arranque)`: solo el salto NTP, sin el uptime. Si el valor absoluto es mayor de 60 s, se suma ese desfase solo a `created_at` de notas `pending`. La decisión vive en memoria del proceso; un reinicio puede corregir otra vez. Ver `docs/TIME_CONFIGURATION.md`.
 
 Timezone por defecto: `America/Bogota` (`TZ`).
 

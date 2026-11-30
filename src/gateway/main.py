@@ -86,9 +86,13 @@ class Gateway:
         # Track if this is the first worker cycle (to skip broadcast on startup)
         self._first_worker_cycle = True
 
-        # Track startup timestamp for time correction
-        self._startup_timestamp = time.time()
-        self.db.set_startup_timestamp(self._startup_timestamp)
+        # Wall clock and monotonic clock from this process start. The NTP jump is
+        # their difference, so uptime is not treated as a clock step.
+        self._startup_wall = time.time()
+        self._startup_monotonic = time.monotonic()
+        self.db.set_startup_timestamp(self._startup_wall)
+        # Once per process. A restart starts over; do not persist this in SQLite.
+        self._time_correction_applied = False
 
         # Signal handlers
         signal.signal(signal.SIGINT, self._signal_handler)
@@ -230,8 +234,8 @@ class Gateway:
                 # Process failed notifications
                 self.notifications.process_failed_notifications()
 
-                # Check and apply time correction if needed (only once)
-                if not self.db.get_time_correction_applied():
+                # Check and apply time correction once per process (in memory).
+                if not self._time_correction_applied:
                     self._check_and_apply_time_correction()
 
                 # Daily broadcast (optional) - skip on first cycle to avoid spam on restart
@@ -269,42 +273,40 @@ class Gateway:
             logger.debug(f"Could not check NTP status: {e}")
             return False
 
+    def _ntp_jump_seconds(self) -> float:
+        """Seconds the wall clock stepped, excluding time this process has been up.
+
+        ``(time.time() - startup_wall) - (monotonic_now - monotonic_start)``.
+        """
+        wall_elapsed = time.time() - self._startup_wall
+        mono_elapsed = time.monotonic() - self._startup_monotonic
+        return wall_elapsed - mono_elapsed
+
     def _check_and_apply_time_correction(self):
         """
-        Check if NTP has synchronized and apply time correction to pending notes if needed.
+        If NTP has synchronized, shift pending notes by the clock jump only.
 
-        This method:
-        1. Checks if NTP is synchronized
-        2. If synchronized and correction not yet applied, calculates time offset
-        3. Adjusts timestamps of pending notes (not sent notes)
-        4. Marks correction as applied
+        The decision is remembered on this process. A new process may correct again.
         """
+        if self._time_correction_applied:
+            return
+
         if not self._is_ntp_synchronized():
             logger.debug("NTP not synchronized yet, skipping time correction")
             return
 
-        # Get startup timestamp from database
-        startup_ts = self.db.get_startup_timestamp()
-        if not startup_ts:
-            logger.debug("No startup timestamp found, skipping time correction")
-            return
+        time_offset = self._ntp_jump_seconds()
 
-        # Calculate time offset
-        current_time = time.time()
-        time_offset = current_time - startup_ts
-
-        # Only apply correction if offset is significant (> 60 seconds)
-        # Small offsets (< 60s) are normal and don't need correction
-        if abs(time_offset) < 60:
-            logger.debug(f"Time offset is small ({time_offset:.1f}s), no correction needed")
-            self.db.set_time_correction_applied(True)
+        # Only a jump larger than 60s is applied. Uptime alone must not count.
+        if abs(time_offset) <= 60:
+            logger.debug(f"NTP jump is small ({time_offset:.1f}s), no correction needed")
+            self._time_correction_applied = True
             return
 
         logger.info(
-            f"Detected time offset: {time_offset:.1f} seconds. Applying correction to pending notes..."
+            f"Detected NTP jump: {time_offset:.1f} seconds. Applying correction to pending notes..."
         )
 
-        # Adjust timestamps of pending notes
         adjusted_count = self.db.adjust_pending_notes_timestamps(time_offset)
 
         if adjusted_count > 0:
@@ -314,8 +316,7 @@ class Gateway:
         else:
             logger.debug("No pending notes to adjust")
 
-        # Mark correction as applied
-        self.db.set_time_correction_applied(True)
+        self._time_correction_applied = True
 
     def _check_daily_broadcast(self):
         """Check if daily broadcast should be sent (once per calendar day, persisted across restarts)."""
