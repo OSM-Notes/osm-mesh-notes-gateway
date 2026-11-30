@@ -215,7 +215,9 @@ Solo cuando una nota estaba `pending`, pasó a `sent`, y `notified_sent == 0`.
 
 Si el envío **inmediato** ya envió ACK de éxito, se marca `notified_sent = 1` para **no** duplicar con Q→Note.
 
-Anti-spam notificaciones: máx. 3 / minuto / nodo; si excede, resumen pidiendo `#osmlist`.
+Anti-spam (máx. 3 / minuto / nodo; si se pasa, un resumen que pide `#osmlist`) solo en estas notificaciones Q→Note y en el aviso de reintentos agotados.
+
+Las respuestas de `#osmhelp`, `#osmstatus`, `#osmcount`, `#osmlist`, `#osmqueue`, `#osmnodes`, `#osmlang` y los ACK o rechazos del `#osmnote` que el usuario acaba de enviar salen siempre.
 
 ---
 

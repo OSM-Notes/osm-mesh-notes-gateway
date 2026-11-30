@@ -3,7 +3,6 @@
 import logging
 import sqlite3
 import sys
-import time
 from unittest.mock import MagicMock, Mock
 
 import pytest
@@ -86,15 +85,20 @@ def test_send_reject(notifications, serial):
     assert "Test rejection message" in call_args[1]
 
 
-def test_antispam(notifications, serial):
-    """Test anti-spam mechanism."""
-    # Send multiple notifications quickly
-    for i in range(5):
-        notifications.send_command_response("node1", f"Message {i}")
-        time.sleep(0.01)  # Small delay
+def test_five_osmstatus_always_send(notifications, db, serial, monkeypatch):
+    """Command replies are not throttled: five #osmstatus produce five DMs."""
+    monkeypatch.setattr("requests.get", lambda *args, **kwargs: Mock(status_code=200))
+    from gateway.commands import CommandProcessor
+    from gateway.position_cache import PositionCache
 
-    # Should only send up to max allowed
-    assert serial.send_dm.call_count <= 3
+    processor = CommandProcessor(db, PositionCache(db=db))
+    for _ in range(5):
+        cmd_type, response = processor.process_message("node1", "#osmstatus")
+        assert cmd_type == "osmstatus"
+        assert response
+        notifications.send_command_response("node1", response)
+
+    assert serial.send_dm.call_count == 5
 
 
 def test_process_sent_notifications(notifications, db, serial):
@@ -113,25 +117,21 @@ def test_process_sent_notifications(notifications, db, serial):
 
 
 def test_process_sent_notifications_antispam(notifications, db, serial):
-    """Test anti-spam in sent notifications."""
-    # Create multiple sent notes
+    """Five Q→Note in one minute: at most 3 individual DMs, then the summary."""
+    notifications.geocoding.reverse_geocode = Mock(return_value=None)
     for i in range(5):
         queue_id = db.create_note("node1", 1.0, 2.0, f"test{i}", f"test{i}")
         db.update_note_sent(queue_id, 10000 + i, f"https://osm.org/note/{10000 + i}")
 
-    # Trigger anti-spam by sending many notifications first
-    for i in range(5):
-        notifications.send_command_response("node1", f"Message {i}")
-        time.sleep(0.01)
-
-    # Process sent notifications
     notifications.process_sent_notifications()
 
-    # Should send summary instead of individual notifications
-    calls = [str(call) for call in serial.send_dm.call_args_list]
-    any("Se enviaron" in str(call) for call in calls)
-    # Either summary or limited individual notifications
-    assert True  # Test passes if no exception
+    messages = [call.args[1] for call in serial.send_dm.call_args_list]
+    individual = [message for message in messages if "Enviado desde cola" in message]
+    summaries = [message for message in messages if "#osmlist" in message]
+    assert len(individual) == 3
+    assert len(summaries) == 1
+    assert "Se enviaron" in summaries[0]
+    assert all(db.get_note_by_queue_id(f"Q-{i:04d}")["notified_sent"] == 1 for i in range(1, 6))
 
 
 def test_dry_run_mode(notifications, serial, monkeypatch):

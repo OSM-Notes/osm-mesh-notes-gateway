@@ -135,8 +135,8 @@ class NotificationManager:
         """
         Send acknowledgment DM to a node.
 
-        Sends different messages based on status. Implements anti-spam
-        to prevent flooding nodes with notifications.
+        Sends different messages based on status. An ACK for the note the
+        user just sent is always delivered.
 
         Args:
             node_id: Target Meshtastic node ID
@@ -149,7 +149,6 @@ class NotificationManager:
             osm_note_url: OSM note URL for success status
 
         Note:
-            Respects anti-spam limits (max 3 notifications per minute per node).
             In DRY_RUN mode, logs instead of sending.
         """
         # Get user's preferred language
@@ -205,12 +204,7 @@ class NotificationManager:
             # Split message if too long
             parts = split_long_message(message)
 
-            # Check anti-spam once before sending all parts
-            if self._check_antispam(node_id):
-                logger.debug(f"Anti-spam: skipping ACK to {node_id}")
-                return
-
-            # Send all parts with delays
+            # Send all parts with delays. Replies to the note just sent are not throttled.
             for i, part in enumerate(parts):
                 if i > 0:
                     # Wait between parts to avoid overwhelming the node
@@ -222,20 +216,18 @@ class NotificationManager:
                     logger.info(
                         f"Successfully sent ACK part {i+1}/{len(parts)} to {node_id} ({len(part.encode('utf-8'))} bytes)"
                     )
-                    # Only record notification for the first part
-                    if i == 0:
-                        self._record_notification(node_id)
                 else:
                     logger.error(f"Failed to send ACK part {i+1}/{len(parts)} to {node_id}")
                     break
 
     def send_reject(self, node_id: str, message: str):
-        """Send rejection message."""
+        """Send rejection message. Always delivered for the note the user just sent."""
         if config.DRY_RUN:
             logger.info(f"[DRY_RUN] Would send reject to {node_id}: {message[:50]}...")
             return
 
-        self._send_dm_with_antispam(node_id, message)
+        if not self.serial.send_dm(node_id, message):
+            logger.error(f"Failed to send reject to {node_id}")
 
     def send_command_response(self, node_id: str, message: str):
         """Send command response, splitting long messages if necessary."""
@@ -243,16 +235,9 @@ class NotificationManager:
             logger.info(f"[DRY_RUN] Would send command response to {node_id}: {message[:50]}...")
             return
 
-        # Split message if too long
+        # Split message if too long. Command replies are not subject to Q→Note anti-spam.
         parts = split_long_message(message)
 
-        # Check anti-spam once before sending all parts
-        if self._check_antispam(node_id):
-            logger.debug(f"Anti-spam: skipping command response to {node_id}")
-            return
-
-        # Send all parts (they're part of the same response)
-        # Only record one notification to avoid triggering anti-spam for parts
         logger.info(f"Sending {len(parts)} parts to {node_id}")
         for i, part in enumerate(parts):
             if i > 0:
@@ -266,11 +251,9 @@ class NotificationManager:
                 logger.info(
                     f"Successfully sent part {i+1}/{len(parts)} to {node_id} ({len(part.encode('utf-8'))} bytes)"
                 )
-                # Only record notification for the first part
-                if i == 0:
-                    self._record_notification(node_id)
             else:
                 logger.error(f"Failed to send part {i+1}/{len(parts)} to {node_id}")
+                break
 
     def process_sent_notifications(self):
         """Process pending sent notifications (Q→Note)."""
@@ -295,37 +278,41 @@ class NotificationManager:
             # Get user's preferred language
             user_lang = self.db.get_user_language(node_id)
 
-            # Check anti-spam
+            # Anti-spam applies only to these Q→Note notifications.
             if self._check_antispam(node_id):
-                # Send summary instead
                 self._send_summary(node_id, len(notes))
-            else:
-                # Send individual notifications
-                for note in notes[:NOTIFICATION_ANTI_SPAM_MAX]:
-                    # Get location for geocoding
-                    location_str = ""
-                    lat = note.get("lat")
-                    lon = note.get("lon")
-                    if lat and lon:
-                        address = self.geocoding.reverse_geocode(lat, lon)
-                        if address:
-                            location_str = _("\n📍 Ubicación: {address}", user_lang).format(
-                                address=address
-                            )
+                continue
 
-                    message = (
-                        MSG_Q_TO_NOTE(
-                            queue_id=note["local_queue_id"],
-                            note_id=note["osm_note_id"],
-                            url=note["osm_note_url"],
-                            locale=user_lang,
+            slots = NOTIFICATION_ANTI_SPAM_MAX - len(self.node_notification_times[node_id])
+            overflow = notes[slots:]
+            for note in notes[:slots]:
+                # Get location for geocoding
+                location_str = ""
+                lat = note.get("lat")
+                lon = note.get("lon")
+                if lat and lon:
+                    address = self.geocoding.reverse_geocode(lat, lon)
+                    if address:
+                        location_str = _("\n📍 Ubicación: {address}", user_lang).format(
+                            address=address
                         )
-                        + location_str
-                    )
 
-                    if self.serial.send_dm(node_id, message):
-                        self.db.mark_notified_sent(note["local_queue_id"])
-                        self._record_notification(node_id)
+                message = (
+                    MSG_Q_TO_NOTE(
+                        queue_id=note["local_queue_id"],
+                        note_id=note["osm_note_id"],
+                        url=note["osm_note_url"],
+                        locale=user_lang,
+                    )
+                    + location_str
+                )
+
+                if self.serial.send_dm(node_id, message):
+                    self.db.mark_notified_sent(note["local_queue_id"])
+                    self._record_notification(node_id)
+
+            if overflow:
+                self._send_summary(node_id, len(overflow))
 
     def process_failed_notifications(self):
         """Process notifications for notes that exhausted OSM retries."""
@@ -347,6 +334,10 @@ class NotificationManager:
             node_notes[note["node_id"]].append(note)
 
         for node_id, notes in node_notes.items():
+            if self._check_antispam(node_id):
+                logger.debug(f"Anti-spam: delaying failure notification to {node_id}")
+                continue
+
             # Get user's preferred language
             user_lang = self.db.get_user_language(node_id)
             # Send error notification
@@ -365,15 +356,6 @@ class NotificationManager:
                 for note in notes:
                     self.db.mark_notified_failed(note["local_queue_id"])
                 self._record_notification(node_id)
-
-    def _send_dm_with_antispam(self, node_id: str, message: str):
-        """Send DM with anti-spam check."""
-        if self._check_antispam(node_id):
-            logger.debug(f"Anti-spam: skipping DM to {node_id}")
-            return
-
-        if self.serial.send_dm(node_id, message):
-            self._record_notification(node_id)
 
     def _check_antispam(self, node_id: str) -> bool:
         """Check if node has exceeded anti-spam limit."""
