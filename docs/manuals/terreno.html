@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manual de terreno — OSM Mesh Notes</title>
+  <link rel="stylesheet" href="manual.css">
+</head>
+<body>
+<header class="top">
+  <nav>
+    <strong>OSM Mesh Notes</strong>
+    <a href="index.html">Inicio</a>
+    <a href="admin.html">Administrador</a>
+    <a href="terreno.html">Usuario en terreno</a>
+    <a href="demo.html">Guion de demo</a>
+  </nav>
+</header>
+<main>
+  <h1>Manual de terreno</h1>
+  <p class="lead">Para quien lleva el radio LoRa (T-Echo u otro nodo Meshtastic con GPS) y el teléfono con la app. El puesto con la Raspberry lo opera otra persona: tú no configuras la Pi.</p>
+  <p class="meta">Para el bolsillo, imprime <code>docs/FIELD_CARD.md</code> (una página). Este manual es el que se lee antes de salir y cuando una respuesta no coincide con lo que esperabas.</p>
+
+  <div class="stop">
+    <strong>Esto no pide ayuda.</strong> Un mensaje aquí no llama a una ambulancia, a bomberos ni a la policía. Sirve para dejar una nota pública en el mapa de OpenStreetMap: un bache, un puente dañado, una fuente, un camino cortado. Quien lo lea puede ser cualquiera, horas o días después.
+  </div>
+
+  <h2>1. Qué llevas encima</h2>
+  <ul class="clean">
+    <li>El T-Echo con la antena enroscada, batería cargada y GPS.</li>
+    <li>El teléfono con la app Meshtastic, emparejado por Bluetooth con ese radio.</li>
+    <li>La tarjeta de campo, si te la dieron, con el nombre de quien cuida el gateway.</li>
+  </ul>
+  <p>El teléfono no necesita datos ni Wi‑Fi para reportar. Bluetooth habla con el T-Echo. El T-Echo habla por radio con el puesto. Internet, si hace falta, está en la Raspberry, no en tu bolsillo.</p>
+
+  <h2>2. Antes de caminar: dejar el radio en el mismo grupo</h2>
+  <p>Hazlo al lado del puesto, donde sabes que el gateway está encendido. Si estos tres puntos no coinciden con el Heltec de la Pi, el puesto no te oye, aunque el teléfono diga “enviado”.</p>
+  <table>
+    <thead><tr><th>En la app</th><th>Valor para el despliegue de referencia (Colombia)</th></tr></thead>
+    <tbody>
+      <tr><td>Región LoRa</td><td><strong>ANZ</strong>. En Meshtastic, Colombia usa ese preset (915–928 MHz). No uses US ni EU_868 salvo que quien opera el puesto te lo diga por escrito.</td></tr>
+      <tr><td>Canal</td><td>El mismo nombre y el mismo índice que el gateway. En una demo abierta suele ser el canal por defecto, sin clave. Si te dieron una clave, tiene que ser exactamente la misma.</td></tr>
+      <tr><td>Rol del dispositivo</td><td><strong>CLIENT</strong>. Así tu radio puede reenviar el reporte de otra persona que no alcanza a ver el puesto. <code>Settings → Device → Role → CLIENT</code>. <code>CLIENT_MUTE</code> no reenvía: ese rol es el del gateway, no el tuyo.</td></tr>
+      <tr><td>Posición</td><td>GPS encendido. El puesto recomienda difusión de posición cada 60 s. El primer punto, nada más encender, suele ir desviado: por eso se espera al aire libre.</td></tr>
+    </tbody>
+  </table>
+  <p>Comprueba el enlace antes de alejarte. Envía:</p>
+  <pre class="radio">#osmstatus</pre>
+  <p>Si vuelve “Gateway activo”, estás en el canal correcto. Si no vuelve nada, no camines todavía: región, canal o antena.</p>
+
+  <h3>Atajo para no teclear el comando cada vez</h3>
+  <p>La propia ayuda del gateway lo explica así, y es el camino que menos falla:</p>
+  <ol class="steps">
+    <li>Abre Mensajes (Conversations).</li>
+    <li>Menú de tres puntos, arriba a la derecha → Quick Chat.</li>
+    <li>Agrega <code>#osmnote</code>.</li>
+    <li>Desactiva “Instantly send”, para que quede “Append to message”.</li>
+    <li>En el campo, elige ese atajo y escribe el reporte a continuación.</li>
+  </ol>
+
+  <h2>3. En el punto: conectar, esperar, enviar</h2>
+  <ol class="steps">
+    <li>Enciende el T-Echo <strong>al aire libre</strong>, con cielo visible. 30–60 segundos alcanzan para un primer fix. Si puedes, espera 1–2 minutos: el primer punto suele caer desplazado.</li>
+    <li>Abre la app. Tiene que mostrar el T-Echo conectado por Bluetooth. Si el teléfono se durmió, vuelve a conectarlo antes de escribir.</li>
+    <li>En el canal de la operación, envía una sola frase después del comando:</li>
+  </ol>
+  <pre class="radio">#osmnote Puente agrietado, solo peatones.</pre>
+  <p>El pin del mapa es el GPS del T-Echo en ese momento, no una dirección que escribas. “Frente a la escuela” ayuda a quien lea la nota; unas coordenadas escritas en el texto no mueven el pin.</p>
+  <p>Máximo <strong>200 caracteres</strong> de texto (sin contar el comando). Una oración alcanza: qué pasa y qué se ve. Sin nombres, sin teléfonos, sin direcciones de casas, sin datos de menores.</p>
+
+  <h2>4. Dónde mirar la respuesta</h2>
+  <p>La respuesta <strong>no</strong> aparece en el canal donde escribiste. Llega como <strong>mensaje directo</strong> del nodo del gateway. Ábrelo en la lista de conversaciones.</p>
+  <ul class="clean">
+    <li>Puede tardar unos segundos. Con varios saltos de radio, un poco más.</li>
+    <li>La ayuda y algunos acuses largos llegan en partes: <code>[1/3]</code>, <code>[2/3]</code>, <code>[3/3]</code>, con unos segundos entre cada una. Espera antes de concluir que se cortó.</li>
+    <li>Un mensaje tuyo sin <code>#osm…</code> no recibe respuesta. El puesto ignora el chat normal. Silencio, en ese caso, es lo esperado.</li>
+    <li>El aviso “No envíes datos personales ni emergencias de cualquier tipo” sale siempre en un rechazo y en la ayuda. En un acuse de éxito, de cola o de duplicado sale cada 5 notas de tu radio, para ahorrar espacio en el aire. Que no aparezca en la primera nota no significa que la nota sea privada.</li>
+  </ul>
+
+  <h2>5. Respuestas que puedes recibir</h2>
+  <p>Todas estas son mensajes directos. El texto es el del programa, en español (o en inglés si enviaste <code>#osmlang en</code>).</p>
+
+  <h3>Hay internet en el puesto: la nota ya está en el mapa</h3>
+  <pre class="radio">✅ Reporte recibido y nota creada en OSM.
+📝 Nota: #456789
+https://www.openstreetmap.org/note/456789
+📍 Ubicación: Barrio Centro, Bogotá, Colombia</pre>
+  <p>La línea <code>📍 Ubicación</code> solo aparece si el puesto pudo preguntar el nombre del lugar. El enlace es público. El número <code>#456789</code> es el de OpenStreetMap.</p>
+  <p>Si el GPS tenía entre 15 segundos y 2 minutos, la nota se acepta igual. En el mapa, el texto puede empezar por <code>[posición aproximada]</code>. El acuse del teléfono no siempre lo repite. Si acabas de encender el radio, espera y reenvía con otras palabras: el primer punto es el menos fiable.</p>
+
+  <h3>No hay internet: quedó guardado</h3>
+  <pre class="radio">✅ Reporte recibido. Quedó en cola para enviar cuando haya Internet.
+📦 En cola: Q-0001</pre>
+  <p><code>Q-0001</code> es el número local, en la Raspberry, no en el mapa. Puedes seguir caminando. Cuando el puesto recupere la red, te llega otro mensaje directo, sin que tengas que reenviar:</p>
+  <pre class="radio">✅ Enviado desde cola: Q-0001 → Nota OSM #456789
+https://www.openstreetmap.org/note/456789</pre>
+  <p>Eso llega si sigues en cobertura de la malla en el momento en que el puesto publica. Pueden pasar minutos u horas, según cuándo vuelva la red en la Pi. Si ya te habías ido, la nota se publica igual: al regresar a la zona, <code>#osmlist</code> muestra el enlace. El aviso por radio se manda en ese momento; no queda guardado en el puesto hasta que vuelvas.</p>
+
+  <h3>El mismo texto, en el mismo sitio, al momento</h3>
+  <pre class="radio">✅ Reporte recibido (ya estaba registrado).</pre>
+  <p>El puesto trata como repetido el mismo radio, el mismo texto y un punto a unos 11 metros, dentro de una ventana de 2 minutos. No crea otra nota. Para corregir o añadir un dato, cambia la frase.</p>
+
+  <h3>Falta el GPS, o está viejo</h3>
+  <pre class="radio">❌ Reporte recibido, pero no hay GPS reciente del dispositivo.
+Mantén el T‑Echo encendido al aire libre 30–60 s y reenvía.
+⚠️ No envíes datos personales ni emergencias de cualquier tipo.</pre>
+  <pre class="radio">❌ Reporte recibido, pero la última posición es muy vieja (&gt;2 min).
+Espera a que el GPS se actualice y reenvía.
+⚠️ No envíes datos personales ni emergencias de cualquier tipo.</pre>
+  <p>Sal al claro, espera, y vuelve a enviar. Si el radio se acaba de prender, el mensaje pide unos segundos concretos (“Espera 40 segundos más…”) o, pasado el primer minuto, “Espera un poco más a que el GPS se estabilice y reenvía.”</p>
+
+  <h3>El texto no sirve</h3>
+  <pre class="radio">❌ Falta el texto del reporte.
+Usa: #osmnote &lt;tu mensaje&gt;</pre>
+  <pre class="radio">❌ El mensaje es demasiado largo (máximo 200 caracteres).
+Acorta el mensaje y reenvía.</pre>
+  <pre class="radio">❌ Las coordenadas GPS recibidas son inválidas.
+Verifica que el GPS esté funcionando correctamente.</pre>
+  <p>En los tres casos el reporte no se guardó. Corrígelo y envíalo de nuevo. Estos rechazos no gastan el cupo de 5 notas por minuto.</p>
+
+  <h3>Enviaste demasiadas notas seguidas</h3>
+  <pre class="radio">❌ Límite de mensajes alcanzado.
+Espera 37 segundos antes de enviar otro mensaje.</pre>
+  <p>El tope es 5 reportes creados en 60 segundos desde tu radio. El número de segundos cambia. Espera y reenvía.</p>
+
+  <h3>La Pi no pudo guardar, o OSM rechazó la nota</h3>
+  <pre class="radio">❌ Error al crear nota.</pre>
+  <pre class="radio">❌ 1 reporte(s) fallaron después de múltiples intentos.
+Error: …
+Usa #osmlist para ver detalles.</pre>
+  <p>El segundo aviso es poco común en campo: un corte de red no lo provoca. Si lo ves, anota la hora y avisa a quien opera el puesto. Mientras tanto, <code>#osmlist</code> muestra lo que el gateway sí tiene de tu radio.</p>
+
+  <h2>6. Si no llega ninguna respuesta</h2>
+  <ol class="steps">
+    <li>Confirma que escribiste un comando (<code>#osmnote</code>, <code>#osmstatus</code>, <code>#osmhelp</code>). Un saludo suelto no se contesta.</li>
+    <li>Mira los mensajes directos, no solo el canal.</li>
+    <li>Espera las partes <code>[2/3]</code> si ya llegó la primera.</li>
+    <li>Comprueba Bluetooth: la app tiene que estar unida al T-Echo.</li>
+    <li>Acércate al puesto o a otro radio con rol CLIENT. En calle con edificios el alcance es corto; con vista despejada llega más lejos. No hay una distancia fija.</li>
+    <li>Vuelve a enviar <code>#osmstatus</code>. Si tampoco vuelve, el canal o la región no coinciden, o el puesto está apagado. Busca a quien opera la Raspberry. Tú no lo arreglas reiniciando el teléfono varias veces.</li>
+  </ol>
+
+  <h2>7. Comandos de bolsillo</h2>
+  <p>Se escriben solos, en el canal, y la respuesta llega por mensaje directo.</p>
+  <table>
+    <thead><tr><th>Envías</th><th>Para qué, y la idea de la respuesta</th></tr></thead>
+    <tbody>
+      <tr><td><code>#osmnote …</code></td><td>Crear el reporte. También valen <code>#osmnotes</code>, <code>#osm-note</code>, <code>#osm-notes</code>, <code>#osm_note</code>, <code>#osm_notes</code>.</td></tr>
+      <tr><td><code>#osmhelp</code></td><td>Lista corta de comandos y el atajo de Quick Chat. Llega en varias partes.</td></tr>
+      <tr><td><code>#osmmorehelp</code></td><td>Lo mismo, con más detalle (GPS, roles, límites).</td></tr>
+      <tr><td><code>#osmstatus</code></td><td>Si el puesto vive, si hay internet, cuántos reportes hay en cola, cuántos salieron hoy.</td></tr>
+      <tr><td><code>#osmqueue</code></td><td><code>Total</code> del puesto y <code>Tu cola</code>.</td></tr>
+      <tr><td><code>#osmcount</code></td><td>Cuántas notas llevas hoy y en total, en el huso horario de la Pi.</td></tr>
+      <tr><td><code>#osmlist</code></td><td>Tus últimas 5. <code>#osmlist 10</code> pide diez, como máximo 20. ⏳ es cola, ✅ es ya en OSM, con el enlace.</td></tr>
+      <tr><td><code>#osmnodes</code></td><td>Radios que el puesto ha visto, con posición redondeada y hace cuánto. Sirve para saber si tu nodo aparece.</td></tr>
+      <tr><td><code>#osmlang</code></td><td>Muestra el idioma. <code>#osmlang en</code> o <code>#osmlang es</code> lo cambia solo para tu radio.</td></tr>
+    </tbody>
+  </table>
+  <p class="who">Ejemplo de #osmlist</p>
+  <pre class="radio">📝 Últimas 2 notas:
+⏳ 2026-11-30 09:12 (COT): Puente agrietado, so... [Q-0004]
+✅ 2026-11-30 09:05 (COT): Bache grande en car... → https://www.openstreetmap.org/note/456789</pre>
+  <p>La hora es la de la Raspberry (<code>TZ</code>, por defecto Bogotá), no necesariamente la del teléfono.</p>
+
+  <h2>8. Qué escribir, y qué dejar fuera</h2>
+  <table>
+    <thead><tr><th>Sirve</th><th>Déjalo fuera</th></tr></thead>
+    <tbody>
+      <tr><td>Qué está dañado o qué falta, en una frase.</td><td>Emergencias médicas, rescate, incendios activos.</td></tr>
+      <tr><td>Quién puede pasar (solo peatones, cerrado, transitable con cuidado).</td><td>Nombres, teléfonos, documentos, direcciones de vivienda.</td></tr>
+      <tr><td>Un detalle visible desde donde estás parado, porque el pin es tu GPS.</td><td>Datos de menores o de personas identificables.</td></tr>
+    </tbody>
+  </table>
+  <div class="warn">
+    El canal de radio puede leerlo cualquiera que use el mismo canal. La nota en OpenStreetMap es pública y sigue ahí hasta que alguien de la comunidad del mapa la cierre. El puesto no pide tu nombre: la nota queda anónima.
+  </div>
+
+  <h2>9. Hábitos que evitan un reporte perdido</h2>
+  <ul class="clean">
+    <li>Antena bien puesta antes de encender. Sin antena el alcance se cae y el radio puede dañarse al transmitir.</li>
+    <li>No envíes desde el interior de un edificio de concreto y esperes el mismo resultado que en la calle.</li>
+    <li>Un reenvío idéntico en los dos minutos siguientes no crea otra nota. Cambia una palabra si de verdad quieres un segundo reporte.</li>
+    <li>Si <code>#osmstatus</code> dice <code>Internet: ❌ NO</code>, tu <code>Q-…</code> es una confirmación válida. No hace falta repetir el reporte “por si acaso”.</li>
+    <li>Al volver, si dormiste el teléfono, abre la app un momento cerca de la malla: puede estar esperándote el aviso de “Enviado desde cola”.</li>
+  </ul>
+
+  <footer class="foot">
+    <a href="index.html">Inicio de los manuales</a> · <a href="admin.html">Administrador</a> · <a href="demo.html">Guion de demo</a>
+  </footer>
+</main>
+</body>
+</html>

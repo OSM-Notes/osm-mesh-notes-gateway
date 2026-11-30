@@ -6,6 +6,7 @@
 | [ADOPTION.md](ADOPTION.md) | **Adopción humanitaria** (despliegue, ética, operación, backups) |
 | [ROADMAP.md](ROADMAP.md) | Prioridades Must / Should / Later + checklist de release |
 | [FIELD_CARD.md](FIELD_CARD.md) | Tarjeta imprimible para reporteros (es/en) |
+| [manuals/index.html](manuals/index.html) | **Manuales de uso sin internet** (admin de la Pi, terreno, guion de demo). Abrir el HTML en el navegador; no hace falta red |
 | [SD_IMAGE_RELEASE.md](SD_IMAGE_RELEASE.md) | Cómo generar y subir `.img.xz` a GitHub Releases |
 | [architecture.md](architecture.md) | Componentes, flujos y threading |
 | [message-format.md](message-format.md) | Protocolo Meshtastic (protobuf) y dict interno |

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manuales — OSM Mesh Notes</title>
+  <link rel="stylesheet" href="manual.css">
+</head>
+<body>
+<header class="top">
+  <nav>
+    <strong>OSM Mesh Notes</strong>
+    <a href="index.html">Inicio</a>
+    <a href="admin.html">Administrador</a>
+    <a href="terreno.html">Usuario en terreno</a>
+    <a href="demo.html">Guion de demo</a>
+  </nav>
+</header>
+<main>
+  <h1>Manuales para usar el gateway sin conexión</h1>
+  <p class="lead">Tres guías para una demostración o un despliegue corto: quien prepara la Raspberry Pi, quien camina con el radio, y quien conduce la demo delante de otras personas.</p>
+  <p class="meta">Versión de software de referencia: 0.2.0. Los textos entre comillas son los que envía el programa. Ábrelos con doble clic: no hace falta internet ni un servidor. Copia la carpeta <code>docs/manuals/</code> entera (incluye <code>manual.css</code>).</p>
+
+  <h2>Los tres manuales</h2>
+  <table>
+    <thead>
+      <tr><th>Manual</th><th>Para quién</th><th>Cuándo abrirlo</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><a href="admin.html">Administrador del puesto base</a></td>
+        <td>Quien flashea la microSD, enciende la Raspberry Pi y el Heltec, y decide si hay internet.</td>
+        <td>La víspera y el día del montaje. Incluye los mensajes de consola y las opciones del archivo <code>.env</code>.</td>
+      </tr>
+      <tr>
+        <td><a href="terreno.html">Usuario de LoRa en terreno</a></td>
+        <td>Quien lleva el T-Echo y el teléfono con la app Meshtastic.</td>
+        <td>Antes de salir a caminar, y como consulta si una respuesta no es la que esperaba.</td>
+      </tr>
+      <tr>
+        <td><a href="demo.html">Guion de demo en desconexión</a></td>
+        <td>Quien enseña el sistema a un grupo, con o sin red.</td>
+        <td>Ensayo de 15 minutos la víspera, y durante la sesión (25–40 minutos).</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <strong>La Pi no muestra una página web.</strong>
+    El estado se lee en la terminal (<code>health_check.sh</code>, <code>journalctl</code>) o, desde el radio, con <code>#osmstatus</code>. Estos HTML son los manuales, no un tablero del gateway. Un tablero local en el navegador de la Pi sigue pendiente en el roadmap y no forma parte de esta versión.
+  </div>
+
+  <h2>Material que ya existía y sigue vigente</h2>
+  <p>Estos manuales no sustituyen la documentación técnica. Para una demo bastan los tres HTML más la tarjeta de una página.</p>
+  <table>
+    <thead>
+      <tr><th>Documento</th><th>Úsalo para</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><a href="../FIELD_CARD.md">FIELD_CARD.md</a></td><td>Imprimir y plastificar. Una hoja por persona en terreno. El manual de terreno es la explicación larga; la tarjeta es lo que cabe en el bolsillo.</td></tr>
+      <tr><td><a href="../FIELD_DEPLOYMENT_GUIDE.md">FIELD_DEPLOYMENT_GUIDE.md</a></td><td>Lista de cables, power bank, HDMI y teclado antes de salir de la oficina.</td></tr>
+      <tr><td><a href="../ADOPTION.md">ADOPTION.md</a></td><td>Ética, canal con clave, backups y cierre de una operación real.</td></tr>
+      <tr><td><a href="../TROUBLESHOOTING.md">TROUBLESHOOTING.md</a></td><td>Cuando el servicio no arranca o el puerto serial no aparece.</td></tr>
+      <tr><td><a href="../SD_IMAGE_RELEASE.md">SD_IMAGE_RELEASE.md</a></td><td>Quien <em>fabrica</em> la imagen <code>.img.xz</code> en un PC Linux. Quien solo flashea una SD ya hecha usa el manual del administrador.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Qué más haría falta, y qué puede esperar</h2>
+  <p>Para que un grupo vea el ciclo completo (radio → cola → nota en OpenStreetMap) alcanzan los tres manuales de esta carpeta. Lo demás es para operaciones más largas que una demo.</p>
+  <table>
+    <thead>
+      <tr><th>Pieza</th><th>¿Hace falta para la demo?</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Briefing de ética de 10 minutos</td>
+        <td>Sí, y ya está dentro del <a href="demo.html">guion de demo</a> y del manual de terreno. Imprímelo junto con la tarjeta de campo.</td>
+      </tr>
+      <tr>
+        <td>Hoja de papel con región, nombre de canal y, si aplica, la clave</td>
+        <td>Sí, una cuartilla escrita a mano en el puesto. El procedimiento de canal con clave está en ADOPTION, sección 8. En una demo abierta suele bastar el canal público por defecto, con la región <strong>ANZ</strong> en todos los radios.</td>
+      </tr>
+      <tr>
+        <td>Cierre: exportar la cola, apagar la Pi, cerrar la nota de prueba en OSM</td>
+        <td>Sí. Está al final del <a href="admin.html#cierre">manual del administrador</a>.</td>
+      </tr>
+      <tr>
+        <td>Tablero HTML dentro de la Raspberry</td>
+        <td>No para esta demo. Quien coordina mira <code>#osmstatus</code> en el teléfono o la terminal.</td>
+      </tr>
+      <tr>
+        <td>Cuenta de OpenStreetMap (OAuth) para firmar las notas</td>
+        <td>No está en esta versión. Las notas salen anónimas. Dilo en la demo para que nadie espere un nombre de usuario.</td>
+      </tr>
+      <tr>
+        <td>Varios gateways, mapa web, fotos o app en el teléfono como puente</td>
+        <td>Fuera de este producto. Una demo con un solo puesto es el caso que el software cubre hoy.</td>
+      </tr>
+      <tr>
+        <td>Idiomas distintos de español e inglés</td>
+        <td>No para una demo en español. En el radio: <code>#osmlang es</code> o <code>#osmlang en</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Orden de lectura la primera vez</h2>
+  <ol class="steps">
+    <li><a href="admin.html">Administrador</a>: deja la Pi respondiendo <code>#osmstatus</code> antes de que llegue el público.</li>
+    <li><a href="demo.html">Guion de demo</a>: ensaya el corte de internet una vez, a solas.</li>
+    <li><a href="terreno.html">Terreno</a>: léelo con la persona que va a pulsar enviar, o entrégaselo impreso.</li>
+  </ol>
+
+  <footer class="foot">
+    OSM Mesh Notes Gateway. Textos de usuario tomados de <code>src/gateway/commands.py</code> y de <code>scripts/health_check.sh</code>. Si el programa cambia un mensaje, actualiza el manual en el mismo cambio.
+  </footer>
+</main>
+</body>
+</html>

@@ -182,6 +182,7 @@ Para más información, consulta la documentación técnica:
 - **[docs/ADOPTION.md](docs/ADOPTION.md)** - Adopción humanitaria (ética, operación, salud)
 - **[docs/ROADMAP.md](docs/ROADMAP.md)** - Prioridades y checklist de release
 - **[docs/FIELD_CARD.md](docs/FIELD_CARD.md)** - Tarjeta imprimible para reporteros
+- **[docs/manuals/index.html](docs/manuals/index.html)** - Manuales de uso (admin de la Pi, usuario en terreno, guion de demo). HTML local, sin internet
 - **[docs/spec.md](docs/spec.md)** - Especificación canónica (fuente de verdad de comportamiento)
 - **[docs/FIELD_DEPLOYMENT_GUIDE.md](docs/FIELD_DEPLOYMENT_GUIDE.md)** - Guía de despliegue en terreno
 - **[docs/architecture.md](docs/architecture.md)** - Arquitectura del sistema y diseño

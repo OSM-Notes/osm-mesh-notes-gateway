@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manual del administrador — OSM Mesh Notes</title>
+  <link rel="stylesheet" href="manual.css">
+</head>
+<body>
+<header class="top">
+  <nav>
+    <strong>OSM Mesh Notes</strong>
+    <a href="index.html">Inicio</a>
+    <a href="admin.html">Administrador</a>
+    <a href="terreno.html">Usuario en terreno</a>
+    <a href="demo.html">Guion de demo</a>
+  </nav>
+</header>
+<main>
+  <h1>Manual del administrador</h1>
+  <p class="lead">Puesto base: microSD, Raspberry Pi y radio USB. Aquí está lo que debes ver en pantalla y las opciones que puedes cambiar. La persona que camina con el T-Echo usa el <a href="terreno.html">manual de terreno</a>.</p>
+  <p class="meta">No hace falta dejar un monitor conectado todo el día. El servicio arranca solo. La pantalla y el teclado sirven para el primer arranque y para el cierre.</p>
+
+  <h2>1. Qué hay en la mesa</h2>
+  <table>
+    <thead><tr><th>Pieza</th><th>Papel</th></tr></thead>
+    <tbody>
+      <tr><td>Raspberry Pi 3 o superior + microSD</td><td>El programa. Guarda la cola cuando no hay internet.</td></tr>
+      <tr><td>Heltec V3 (u otro Meshtastic por USB) + antena + cable USB</td><td>La radio del puesto. El programa la deja en rol <code>CLIENT_MUTE</code>: escucha y contesta, y no reenvía el tráfico de la malla.</td></tr>
+      <tr><td>Energía: toma → power bank con passthrough → Pi (5 V, al menos 2,5 A)</td><td>El power bank absorbe cortes breves. Un corte brusco puede dañar la microSD y, con ella, los reportes que aún no se han subido.</td></tr>
+      <tr><td>Internet intermitente (hotspot del teléfono, Wi‑Fi o cable)</td><td>Solo hace falta para publicar en OpenStreetMap. Sin ella, los reportes quedan en cola.</td></tr>
+      <tr><td>HDMI + teclado, o un portátil en la misma red</td><td>Para leer la consola el día del montaje.</td></tr>
+    </tbody>
+  </table>
+  <p>Los T-Echo de campo no se configuran en la Pi. Cada uno lleva la app Meshtastic, la misma región y el mismo canal. Eso está en el manual de terreno.</p>
+
+  <h2>2. Cómo queda lista la microSD</h2>
+  <p>Hay dos caminos. El de la imagen evita instalar a mano. El de Raspberry Pi OS + script es el que funciona hoy, porque el archivo <code>.img.xz</code> todavía no está publicado en GitHub Releases (los scripts para fabricarlo sí están).</p>
+
+  <h3>Camino A — Flashear una imagen ya hecha</h3>
+  <p>Cuando el release traiga <code>*.img.xz</code> y <code>*.sha256</code>:</p>
+  <ol class="steps">
+    <li>En un PC con internet, descarga los dos archivos.</li>
+    <li>Comprueba la suma. En Linux: <code>sha256sum -c nombre.sha256</code>. Tiene que decir <code>OK</code>.</li>
+    <li>Abre Raspberry Pi Imager → <em>Use custom</em> → elige el <code>.img.xz</code> → graba una microSD vacía.</li>
+    <li>Inserta la SD, conecta el Heltec por USB, alimenta la Pi.</li>
+    <li>Al terminar de arrancar, lee <code>/var/lib/lora-osmnotes/IMAGE_INFO.txt</code>. El servicio <code>lora-osmnotes</code> ya queda habilitado: arranca en cada encendido.</li>
+  </ol>
+  <p class="who">Contenido orientativo de IMAGE_INFO.txt</p>
+  <pre class="paper">OSM Mesh Notes Gateway — golden image metadata
+What starts automatically (no SSH needed):
+  - lora-osmnotes.service on every boot (systemd)
+  - daily DB backup timer (if installed)
+  - after power loss: Pi boots → gateway comes back → pending notes retry when online
+
+What YOU still must do once (hardware / site):
+  1. Plug Heltec (or Meshtastic USB) into the Pi
+  2. Give the Pi Internet when you want notes to reach OSM
+  3. If serial is not /dev/ttyACM0, edit SERIAL_PORT
+  4. Set TZ if needed (default America/Bogota)
+  5. Field nodes: same LoRa region (default ANZ)
+  6. From Meshtastic: send #osmstatus</pre>
+
+  <h3>Camino B — Raspberry Pi OS y el instalador</h3>
+  <p>Hazlo en la oficina, con internet, antes de la demo.</p>
+  <ol class="steps">
+    <li>Graba Raspberry Pi OS con Raspberry Pi Imager. Anota el usuario y la contraseña que pongas ahí, y el Wi‑Fi del lugar de la demo si ya lo conoces.</li>
+    <li>Arranca la Pi, clona el repositorio y ejecuta <code>sudo bash scripts/install_pi.sh</code>.</li>
+    <li>El script instala dependencias, el entorno en <code>/opt/lora-osmnotes</code>, el servicio systemd y el acceso al puerto serie (grupo <code>dialout</code>).</li>
+    <li>Opcional, recomendado si la demo puede quedarse horas sin red: <code>sudo bash scripts/install_backup_timer.sh</code>. Copia la base una vez al día y conserva 14 copias.</li>
+  </ol>
+
+  <h2>3. Primer arranque: mensajes que debes ver</h2>
+  <p>Conecta el Heltec <strong>antes</strong> de encender, o reinicia el servicio después de enchufarlo. La antena va puesta.</p>
+
+  <h3>La Pi vive</h3>
+  <p>El LED de actividad parpadea. Si hay HDMI, llega el escritorio o el login de Raspberry Pi OS con el usuario que configuraste en Imager. Eso es el sistema operativo, todavía no el gateway.</p>
+
+  <h3>El servicio está activo</h3>
+  <pre class="term">sudo systemctl status lora-osmnotes</pre>
+  <p>La línea que importa:</p>
+  <pre class="term">Active: active (running)</pre>
+  <p>La descripción de la unidad es <code>Meshtastic → OSM Notes Gateway</code>. Si ves <code>activating</code> unos segundos y luego <code>running</code>, es el arranque normal. Si entra en bucle <code>failed</code> / <code>auto-restart</code>, pasa a la sección 6.</p>
+
+  <h3>La radio USB contestó</h3>
+  <pre class="term">sudo journalctl -u lora-osmnotes -n 40 --no-pager</pre>
+  <p>En un arranque sano aparecen, en este orden aproximado:</p>
+  <pre class="term">Connecting to Meshtastic device at /dev/ttyACM0...
+Connected to Meshtastic device at /dev/ttyACM0
+Configured gateway device role to CLIENT_MUTE
+Configured gateway LoRa region to ANZ
+Meshtastic serial reader started</pre>
+  <p>El puerto puede ser <code>/dev/ttyUSB0</code> en lugar de <code>ttyACM0</code>. Tiene que coincidir con <code>SERIAL_PORT</code> en el <code>.env</code>.</p>
+  <div class="stop">
+    Si lees <code>Failed to connect to /dev/ttyACM0</code>, el programa no está hablando con el Heltec. No sigas con la demo. Revisa el cable, que el puerto exista (<code>ls /dev/ttyACM* /dev/ttyUSB*</code>) y que <code>SERIAL_PORT</code> apunte a ese archivo. Luego <code>sudo systemctl restart lora-osmnotes</code>.
+  </div>
+  <p>El puerto serie habla el protocolo de Meshtastic. No lo abras con <code>screen</code>: se lo quitas al servicio.</p>
+
+  <h3>Chequeo de salud</h3>
+  <p>En una imagen dorada el script está en la Pi. Si instalaste desde git, está en el repositorio.</p>
+  <pre class="term">bash /var/lib/lora-osmnotes/scripts/health_check.sh
+# o, desde el clone:
+bash scripts/health_check.sh</pre>
+  <p>Ejemplo cuando todo está listo y hay internet:</p>
+  <pre class="term">OSM Mesh Notes Gateway — health check
+
+Service
+  OK  systemd unit lora-osmnotes is active
+  OK  systemd unit enabled on boot
+
+Configuration
+  OK  env file present: /var/lib/lora-osmnotes/.env
+  OK  DRY_RUN is not true (production-style send enabled)
+
+Serial / Meshtastic
+  OK  serial device exists: /dev/ttyACM0
+  OK  serial device readable/writable by pi
+
+Disk
+  OK  data dir exists: /var/lib/lora-osmnotes
+  OK  disk space: … MB free
+
+Queue (SQLite)
+  OK  database present: /var/lib/lora-osmnotes/gateway.db
+  OK  pending queue size: 0 (total notes: 0)
+
+Time
+  OK  NTP synchronized
+
+Network
+  OK  ping api.openstreetmap.org OK
+
+Summary: … ok, 0 warnings, 0 failures
+Result: OK TO OPERATE (review warnings if any)</pre>
+  <p>Cómo leer el resultado:</p>
+  <table>
+    <thead><tr><th>Línea</th><th>Qué haces</th></tr></thead>
+    <tbody>
+      <tr><td><code>Result: OK TO OPERATE</code> y cero fallos</td><td>Puedes pasar al radio de campo.</td></tr>
+      <tr><td><code>WARN  DRY_RUN=true (training mode — notes are not sent to OSM)</code></td><td>El teléfono <strong>no</strong> va a recibir ninguna respuesta. Para una demo en la que la gente mira el T-Echo, pon <code>DRY_RUN=false</code> y reinicia el servicio. Detalle en la sección 4.</td></tr>
+      <tr><td><code>WARN  no reachability to OSM (store-and-forward will queue notes)</code></td><td>Es el modo desconectado, y el chequeo puede seguir en <code>OK TO OPERATE</code>. Los reportes quedarán en cola. Sirve para el segundo acto de la demo.</td></tr>
+      <tr><td><code>WARN  NTP not synchronized</code></td><td>La hora de “hoy” y la antigüedad del GPS pueden mentir. Conecta internet un minuto o ajusta la hora. Ver <code>docs/TIME_CONFIGURATION.md</code>.</td></tr>
+      <tr><td><code>WARN  database not created yet</code></td><td>Normal si el servicio nunca ha arrancado. Arráncalo y vuelve a lanzar el chequeo.</td></tr>
+      <tr><td><code>FAIL</code> y <code>Result: ATTENTION REQUIRED</code></td><td>No empieces la demo. Lo habitual: servicio caído, puerto serie ausente, o disco casi lleno (menos de 100 MB).</td></tr>
+    </tbody>
+  </table>
+
+  <h3>La prueba que cierra el montaje</h3>
+  <p>Desde un T-Echo ya emparejado (mismo canal, región ANZ), envía:</p>
+  <pre class="radio">#osmstatus</pre>
+  <p>En el teléfono, abre el <strong>mensaje directo</strong> del nodo del gateway (no el canal público). Con internet debe llegar algo así:</p>
+  <pre class="radio">ℹ️ Gateway activo
+Internet: ✅ OK
+Cola: 0 (tuyas: 0)
+Hoy: 0 enviadas / 0 nuevas
+Último envío: nunca
+Errores en cola: 0</pre>
+  <p>En la consola, al mismo tiempo:</p>
+  <pre class="term">Received message from !a1b2c3d4: #osmstatus</pre>
+  <p>El <code>!a1b2c3d4</code> es el identificador del T-Echo, en hex. Si el canal está bien y este renglón no aparece, el Heltec no está oyendo ese radio: región, canal o antena.</p>
+  <p>Sin internet, la segunda línea cambia a <code>Internet: ❌ NO</code>. El resto del mensaje sigue llegando: el estado no depende de OSM.</p>
+
+  <h2>4. Opciones que puedes cambiar</h2>
+  <p>El archivo es <code>/var/lib/lora-osmnotes/.env</code>. Después de editarlo:</p>
+  <pre class="term">sudo systemctl restart lora-osmnotes</pre>
+  <p>El programa solo lee estas opciones al arrancar.</p>
+  <table>
+    <thead><tr><th>Opción</th><th>Valor de fábrica</th><th>Cuándo tocarla</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>SERIAL_PORT</code></td>
+        <td><code>/dev/ttyACM0</code></td>
+        <td>Si <code>bash scripts/detect_serial.sh</code> muestra otro dispositivo, por ejemplo <code>/dev/ttyUSB0</code>.</td>
+      </tr>
+      <tr>
+        <td><code>DRY_RUN</code></td>
+        <td><code>false</code></td>
+        <td><code>true</code> escribe en el log <code>[DRY_RUN] Would send…</code> y <strong>no manda ningún mensaje al radio</strong>: ni <code>#osmstatus</code>, ni la ayuda, ni el acuse del reporte. Tampoco publica en OSM. Las notas de práctica quedan <code>pending</code> y, el día que pongas <code>false</code>, se suben. Para una demo con público mirando el teléfono, déjalo en <code>false</code> y corta el hotspot cuando quieras enseñar la cola.</td>
+      </tr>
+      <tr>
+        <td><code>TZ</code></td>
+        <td><code>America/Bogota</code></td>
+        <td>“Hoy” en <code>#osmstatus</code> y en <code>#osmcount</code> usa este huso, no el del teléfono.</td>
+      </tr>
+      <tr>
+        <td><code>LANGUAGE</code></td>
+        <td><code>es</code></td>
+        <td>Idioma de un nodo nuevo. Cada persona puede cambiar el suyo con <code>#osmlang en</code> o <code>#osmlang es</code>.</td>
+      </tr>
+      <tr>
+        <td><code>LORA_REGION</code></td>
+        <td><code>ANZ</code></td>
+        <td>Colombia usa ANZ en la tabla de Meshtastic. Al conectar, el programa intenta poner esa región en el Heltec. Los T-Echo hay que ponerlos igual en la app. Brasil es <code>BR_902</code>; otras regiones están en la documentación de Meshtastic. Si el país no coincide, los radios no se oyen.</td>
+      </tr>
+      <tr>
+        <td><code>DAILY_BROADCAST_ENABLED</code></td>
+        <td><code>false</code></td>
+        <td><code>true</code> publica una vez al día en el canal: “Gateway de notas OSM activo” y los comandos <code>#osmnote</code> y <code>#osmhelp</code>. En una demo corta déjalo apagado para no mezclar ese aviso con la explicación.</td>
+      </tr>
+      <tr>
+        <td><code>LOG_LEVEL</code></td>
+        <td><code>INFO</code></td>
+        <td><code>DEBUG</code> solo mientras diagnosticas. Vuelve a <code>INFO</code> después.</td>
+      </tr>
+      <tr>
+        <td><code>GPS_VALIDATION_DISABLED</code></td>
+        <td><code>false</code></td>
+        <td>Déjalo en <code>false</code>. En <code>true</code> acepta reportes sin GPS reciente y, si no hay posición, usa un punto de relleno en Bogotá. Esa nota quedaría en el mapa en el lugar equivocado.</td>
+      </tr>
+    </tbody>
+  </table>
+  <div class="warn">
+    <strong>Canal.</strong> El programa no elige el nombre del canal ni una clave. Eso se configura en la app Meshtastic del Heltec y de cada T-Echo, y tiene que ser idéntico (nombre, índice y región). El despliegue de referencia usa el canal público, sin clave: cualquiera en ese canal puede leer el texto del reporte. Para una operación cerrada, el procedimiento está en <code>docs/ADOPTION.md</code>, sección 8. Anota canal y clave en papel en el puesto, no en un chat público.
+  </div>
+
+  <h2>5. Durante la operación</h2>
+  <h3>Saber si el puente está sano, sin abrir la Pi</h3>
+  <p>Cualquier T-Echo del canal puede enviar <code>#osmstatus</code>. Ejemplo con cola y sin red:</p>
+  <pre class="radio">ℹ️ Gateway activo
+Internet: ❌ NO
+Cola: 3 (tuyas: 1)
+Hoy: 12 enviadas / 15 nuevas
+Último envío: hace 4 min (#456789)
+Errores en cola: 0</pre>
+  <p>Ese mensaje directo solo sale con <code>DRY_RUN=false</code>. En entrenamiento el teléfono se queda en silencio: el journal anota <code>[DRY_RUN] Would send command response</code> y no muestra el texto completo. Para saber que el entrenamiento está activo, usa el chequeo de salud (<code>WARN DRY_RUN=true</code>), no el radio.</p>
+
+  <h3>Ver llegar un reporte</h3>
+  <pre class="term">sudo journalctl -u lora-osmnotes -f</pre>
+  <p>Un reporte bueno deja un renglón <code>Received message from …</code> y, si hay red, el envío a OSM. Si no hay red, el usuario recibe por mensaje directo:</p>
+  <pre class="radio">✅ Reporte recibido. Quedó en cola para enviar cuando haya Internet.
+📦 En cola: Q-0001</pre>
+  <p>Al volver internet, el worker revisa la cola cada 30 segundos (y espera al menos 3 segundos entre publicaciones). Cuando esa nota pasa de cola a OSM, el mismo T-Echo recibe:</p>
+  <pre class="radio">✅ Enviado desde cola: Q-0001 → Nota OSM #456789
+https://www.openstreetmap.org/note/456789</pre>
+  <p>Un corte de horas no agota la cola. El reporte sigue pendiente y sale cuando el POST vuelve a funcionar. El aviso de “falló después de múltiples intentos” solo aparece si la API de OSM rechaza la nota de forma definitiva (petición inválida), no porque falte la red.</p>
+
+  <h3>Informe y copia, en la Pi</h3>
+  <pre class="term">bash scripts/mission_report.sh
+bash scripts/export_notes.sh
+bash scripts/backup_db.sh</pre>
+  <p><code>#osmstatus</code> es el resumen corto por radio. <code>mission_report.sh</code> es el texto largo para archivar. No se llaman entre sí.</p>
+  <p>Salidas habituales:</p>
+  <ul class="clean">
+    <li>Informe: <code>/var/lib/lora-osmnotes/reports/</code></li>
+    <li>CSV: <code>/var/lib/lora-osmnotes/exports/notes-….csv</code></li>
+    <li>Copia de la base: <code>/var/lib/lora-osmnotes/backups/gateway-….db</code></li>
+  </ul>
+  <p>El CSV incluye el texto de los reportes. Revísalo antes de pasarlo a otra persona.</p>
+
+  <h2 id="cierre">6. Si algo no cuadra, y cómo cerrar</h2>
+  <table>
+    <thead><tr><th>Lo que ves</th><th>Qué significa y el siguiente paso</th></tr></thead>
+    <tbody>
+      <tr><td><code>Failed to connect to /dev/tty…</code></td><td>Cable, puerto o <code>SERIAL_PORT</code>. Reinicia el servicio después de corregir.</td></tr>
+      <tr><td>El servicio está <code>active</code> y <code>#osmstatus</code> no vuelve</td><td>Región o canal distintos, antena suelta, o <code>DRY_RUN=true</code> (en ese caso el journal sí muestra <code>Would send command response</code>).</td></tr>
+      <tr><td>Llega el reporte al journal y el usuario no ve respuesta</td><td>La respuesta es un mensaje directo. En la app hay que abrir la conversación con el nodo del gateway. La ayuda larga llega partida, con prefijos <code>[1/3]</code>, <code>[2/3]</code>, con unos segundos entre partes.</td></tr>
+      <tr><td><code>Internet: ✅ OK</code> en el radio y la nota no aparece en OSM</td><td>Espera el ciclo de 30 s. Mira <code>Errores en cola</code>. Una nota de prueba con el texto “PRUEBA” igual es pública: ciérrala en el mapa al terminar.</td></tr>
+      <tr><td>Permiso denegado en el puerto</td><td>El usuario del servicio tiene que estar en el grupo <code>dialout</code>. <code>install_pi.sh</code> lo deja así; si cambiaste el usuario, hay que volver a entrar en la sesión.</td></tr>
+    </tbody>
+  </table>
+  <p>El detalle largo está en <code>docs/TROUBLESHOOTING.md</code>.</p>
+
+  <h3>Apagar al final del día</h3>
+  <ol class="steps">
+    <li>Con internet restaurado, espera a que <code>#osmstatus</code> muestre <code>Cola: 0</code>, o exporta y respalda si vas a llevarte la SD con notas pendientes.</li>
+    <li><code>bash scripts/backup_db.sh</code></li>
+    <li><code>sudo shutdown -h now</code>. Espera a que el LED se apague antes de retirar la alimentación.</li>
+    <li>Si publicaste una nota de prueba, ábrela en OpenStreetMap y ciérrala con un comentario de que era una demostración. Las notas son públicas y anónimas: esta versión no inicia sesión en OSM.</li>
+  </ol>
+
+  <footer class="foot">
+    <a href="index.html">Inicio de los manuales</a> · <a href="terreno.html">Usuario en terreno</a> · <a href="demo.html">Guion de demo</a>
+  </footer>
+</main>
+</body>
+</html>

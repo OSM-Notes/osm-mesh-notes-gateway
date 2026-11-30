@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guion de demo en desconexión — OSM Mesh Notes</title>
+  <link rel="stylesheet" href="manual.css">
+</head>
+<body>
+<header class="top">
+  <nav>
+    <strong>OSM Mesh Notes</strong>
+    <a href="index.html">Inicio</a>
+    <a href="admin.html">Administrador</a>
+    <a href="terreno.html">Usuario en terreno</a>
+    <a href="demo.html">Guion de demo</a>
+  </nav>
+</header>
+<main>
+  <h1>Guion de demo en desconexión</h1>
+  <p class="lead">25–40 minutos, un puesto, un radio de campo. El público ve el mensaje en el teléfono, la cola cuando se corta la red, y la nota cuando la red vuelve. Quien opera la Pi sigue el <a href="admin.html">manual del administrador</a>; quien pulsa enviar puede llevar impresa la tarjeta de campo.</p>
+
+  <div class="warn">
+    <strong>Deja <code>DRY_RUN=false</code>.</strong> Con <code>DRY_RUN=true</code> el teléfono no recibe ninguna respuesta: ni el estado, ni la ayuda, ni el acuse. Eso sirve para un ensayo a solas mirando el log, y esconde justo lo que la demo quiere mostrar. El modo desconectado de cara al público es otro: hotspot apagado, servicio en marcha, <code>DRY_RUN=false</code>.
+  </div>
+  <div class="stop">
+    Cada <code>#osmnote</code> de esta sesión, en cuanto haya internet, es una <strong>nota pública y anónima</strong> en OpenStreetMap. Usa un texto que se reconozca como prueba y ciérrala en el mapa al terminar. No uses nombres de personas ni direcciones de viviendas “para que quede más real”.
+  </div>
+
+  <h2>Reparto</h2>
+  <table>
+    <thead><tr><th>Rol</th><th>Hace</th><th>Tiene delante</th></tr></thead>
+    <tbody>
+      <tr><td>Facilitador</td><td>Habla, corta y restaura el hotspot, lee en voz alta el mensaje directo.</td><td>Este guion, en el navegador, sin internet.</td></tr>
+      <tr><td>Operador de la Pi</td><td>Puede ser la misma persona. Confirma el servicio antes de que llegue la gente.</td><td>Portátil con SSH, o HDMI. No hace falta proyectar la terminal todo el tiempo.</td></tr>
+      <tr><td>Una persona con el T-Echo</td><td>Envía los dos reportes. Idealmente alguien del público, después de ver el primero.</td><td>App Meshtastic. Proyector o pantalla compartida de ese teléfono, si puedes: si no, lee el DM en voz alta y pasa el teléfono.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>La víspera, 15 minutos a solas</h2>
+  <ol class="steps">
+    <li>Pi encendida, Heltec con antena, <code>DRY_RUN=false</code>, región ANZ en el Heltec y en el T-Echo, mismo canal.</li>
+    <li><code>bash scripts/health_check.sh</code> termina en <code>Result: OK TO OPERATE</code> sin líneas <code>FAIL</code>.</li>
+    <li>Desde el T-Echo, al aire libre: <code>#osmstatus</code>. Tiene que llegar el mensaje directo con <code>Internet: ✅ OK</code>.</li>
+    <li>Apaga el hotspot. Segundo <code>#osmstatus</code>: <code>Internet: ❌ NO</code>. Enciéndelo de nuevo y comprueba que vuelve a <code>✅ OK</code>.</li>
+    <li>No dejes notas de un ensayo anterior en cola. Si las hay, con la red puesta espera a que salgan, o bórralas a conciencia antes de poner <code>DRY_RUN</code> en false otro día: al quitar el entrenamiento, lo que quedó <code>pending</code> se publica.</li>
+    <li>Anota en un papel, junto a la Pi: región, nombre del canal, usuario de la Pi, y el teléfono de quien opera. Copia la carpeta <code>docs/manuals/</code> al portátil por si la sala no tiene red.</li>
+    <li>Carga el T-Echo, el teléfono, el power bank y el portátil.</li>
+  </ol>
+
+  <h2>Minuto a minuto</h2>
+  <ol class="timeline">
+    <li>
+      <strong>0–3 min. El kit, en una frase.</strong>
+      Muestra tres cosas físicas: el T-Echo (está en la calle, sin internet), el Heltec enchufado a la Pi (oye la radio), la Pi (guarda y, cuando hay red, publica). Di en voz alta: no sustituye una llamada de emergencia; la nota es pública; el canal de radio también lo puede leer otra persona con el mismo canal.
+    </li>
+    <li>
+      <strong>3–8 min. El puesto responde.</strong>
+      La persona del T-Echo envía <code>#osmstatus</code>. Proyecta o lee el mensaje directo:
+      <pre class="radio">ℹ️ Gateway activo
+Internet: ✅ OK
+Cola: 0 (tuyas: 0)
+Hoy: 0 enviadas / 0 nuevas
+Último envío: nunca
+Errores en cola: 0</pre>
+      Señala que la respuesta no está en el canal del grupo: está en el mensaje directo del nodo del gateway. Ese es el fallo más común del público.
+    </li>
+    <li>
+      <strong>8–15 min. Un reporte con red.</strong>
+      Al aire libre, con el GPS ya estable (el radio lleva encendido al menos un minuto):
+      <pre class="radio">#osmnote PRUEBA demo — bache de ejemplo, borrar.</pre>
+      Acuse esperado:
+      <pre class="radio">✅ Reporte recibido y nota creada en OSM.
+📝 Nota: #……
+https://www.openstreetmap.org/note/……</pre>
+      Abre el enlace si la sala tiene una pantalla con red. Di que el pin es el GPS del T-Echo, y que la nota no lleva nombre de usuario.
+    </li>
+    <li>
+      <strong>15–18 min. Se corta la red del puesto.</strong>
+      Apaga el hotspot o desconecta el cable. No apagues la Pi. Vuelve a enviar <code>#osmstatus</code>. La línea que importa:
+      <pre class="radio">Internet: ❌ NO</pre>
+      El chequeo en la Pi, si lo enseñas, marca <code>WARN no reachability to OSM</code> y puede seguir en <code>OK TO OPERATE</code>. Eso es correcto: el puente de radio sigue vivo.
+    </li>
+    <li>
+      <strong>18–25 min. El reporte queda en cola.</strong>
+      Otro texto, para que no lo trate como duplicado:
+      <pre class="radio">#osmnote PRUEBA demo — poste sin luz, en cola, borrar.</pre>
+      Acuse esperado:
+      <pre class="radio">✅ Reporte recibido. Quedó en cola para enviar cuando haya Internet.
+📦 En cola: Q-0002</pre>
+      <code>#osmqueue</code> o <code>#osmstatus</code> muestran la cola en 1 (o más, si el primer reporte aún no había salido). Explica el número <code>Q-…</code>: existe solo en la Raspberry hasta que haya red. La persona puede guardar el radio en el bolsillo; no tiene que quedarse al lado de la Pi.
+    </li>
+    <li>
+      <strong>25–35 min. Vuelve la red.</strong>
+      Enciende el hotspot. Espera. El programa revisa la cola cada 30 segundos. Cuando publica, el T-Echo recibe:
+      <pre class="radio">✅ Enviado desde cola: Q-0002 → Nota OSM #……
+https://www.openstreetmap.org/note/……</pre>
+      Si el aviso tarda, deja el teléfono con la app abierta y a distancia de radio del Heltec. Puedes mostrar <code>#osmlist</code>: la línea pasa de ⏳ con <code>Q-…</code> a ✅ con el enlace.
+    </li>
+    <li>
+      <strong>Cierre, 5 min.</strong>
+      Repite las tres reglas: no es un canal de auxilio, no se escriben datos personales, la nota queda pública hasta que alguien la cierre. Invita a una persona a enviar <code>#osmhelp</code> y a esperar las partes <code>[1/3]</code>. Pregunta si quieren ver el mismo flujo caminando unos metros, con otro radio en rol CLIENT haciendo de puente.
+    </li>
+  </ol>
+
+  <h2>Frases que conviene decir tal cual</h2>
+  <ul class="clean">
+    <li>“Si escribo un saludo sin <code>#osmnote</code>, el puesto no contesta. El silencio es la respuesta.”</li>
+    <li>“<code>Q-0002</code> significa guardado aquí. El número con <code>#</code> y el enlace significan ya está en el mapa.”</li>
+    <li>“Apagar la Pi no es la demo de desconexión. La demo es quitarle internet y dejarla encendida.”</li>
+    <li>“La primera posición, nada más prender el T-Echo, suele ir desviada. Por eso se espera un minuto al aire libre.”</li>
+  </ul>
+
+  <h2>Si en vivo algo no sale</h2>
+  <table>
+    <thead><tr><th>Lo que ve la sala</th><th>Qué haces sin romper el hilo</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>#osmstatus</code> no vuelve</td>
+        <td>Di que vas a confirmar canal y región. Mira el journal: si no hay <code>Received message</code>, el Heltec no oyó al T-Echo (canal, región ANZ, antena, distancia). Si hay <code>[DRY_RUN] Would send</code>, el entrenamiento está activo: cámbialo y reinicia el servicio, y explica en una frase que ese modo no habla por la radio.</td>
+      </tr>
+      <tr>
+        <td>Rechazo de GPS</td>
+        <td>Léelo. Es un buen momento, no un fallo: sal a la puerta, espera el tiempo que pide el mensaje, reenvía. El texto de rechazo está en el <a href="terreno.html">manual de terreno</a>.</td>
+      </tr>
+      <tr>
+        <td>“Ya estaba registrado”</td>
+        <td>Enviaste el mismo texto demasiado pronto. Cambia una palabra. Sirve para enseñar que un doble toque no duplica la nota.</td>
+      </tr>
+      <tr>
+        <td>La cola no sale al restaurar el hotspot</td>
+        <td>Espera un minuto (ciclo de 30 s más el enlace Wi‑Fi). <code>#osmstatus</code> tiene que volver a <code>Internet: ✅ OK</code> antes de esperar el segundo DM. Si sigue en NO, el hotspot no es el que la Pi tiene guardado.</td>
+      </tr>
+      <tr>
+        <td>La ayuda llega a trozos</td>
+        <td>Normal. Señala el <code>[1/3]</code> y espera. No reenvíes <code>#osmhelp</code> mientras llegan las partes.</td>
+      </tr>
+      <tr>
+        <td>No hay forma de publicar en OSM en la sala</td>
+        <td>Puedes cerrar la demo en el acuse <code>Q-…</code> y decir que la publicación ocurre al volver la red, aunque sea de noche. No inventes un enlace. No pongas <code>GPS_VALIDATION_DISABLED</code> para “salvar” la toma.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Al salir el público</h2>
+  <ol class="steps">
+    <li>Con la red puesta, confirma <code>Cola: 0</code> o espera el DM de “Enviado desde cola”.</li>
+    <li>Abre cada nota de prueba en OpenStreetMap y ciérrala, con un comentario de que era una demostración.</li>
+    <li><code>bash scripts/backup_db.sh</code> y <code>sudo shutdown -h now</code> antes de desconectar la alimentación.</li>
+    <li>Si alguien se queda con un T-Echo para un recorrido de verdad, entrégale la tarjeta de campo y el contacto del operador escrito en ella.</li>
+  </ol>
+
+  <h2>Material mínimo de la sala</h2>
+  <ul class="clean">
+    <li>Esta página abierta en el portátil (archivo local).</li>
+    <li>Pi + Heltec + antena + power bank. HDMI solo como respaldo.</li>
+    <li>Un T-Echo cargado, ya emparejado, región ANZ, mismo canal, rol CLIENT.</li>
+    <li>Hotspot del teléfono del facilitador, probado la víspera con la Pi.</li>
+    <li>Tarjetas de campo impresas si vas a dejar radios en manos del grupo.</li>
+  </ul>
+  <p>No hace falta cuenta de OpenStreetMap, pantalla en la Pi, ni la carpeta del código. El tablero web local no existe en esta versión: no lo prometas.</p>
+
+  <footer class="foot">
+    <a href="index.html">Inicio de los manuales</a> · <a href="admin.html">Administrador</a> · <a href="terreno.html">Usuario en terreno</a>
+  </footer>
+</main>
+</body>
+</html>
