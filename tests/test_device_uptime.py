@@ -5,7 +5,7 @@ import time
 import pytest
 
 from gateway.commands import CommandProcessor
-from gateway.config import DEVICE_UPTIME_GPS_WAIT, DEVICE_UPTIME_RECENT
+from gateway.config import DEVICE_UPTIME_GPS_WAIT, DEVICE_UPTIME_RECENT, POS_MAX
 from gateway.database import Database
 from gateway.position_cache import PositionCache
 
@@ -41,12 +41,10 @@ def test_recent_device_start_no_position(processor):
     )
 
     assert cmd_type == "osmnote_reject"
-    # Should mention device was recently started or GPS issue
-    assert "se prendió hace poco" in response or "GPS" in response or "no hay GPS" in response
-    # If it's the recent start message, should include wait time
-    if "se prendió hace poco" in response:
-        wait_time = int(DEVICE_UPTIME_GPS_WAIT - device_uptime)
-        assert str(wait_time) in response
+    # 110 s is still a recent boot, past the numbered wait window.
+    assert "se prendió hace poco" in response
+    assert "un poco más" in response
+    assert "0 segundos" not in response
 
 
 def test_recent_device_start_with_stale_position(processor, position_cache):
@@ -65,7 +63,9 @@ def test_recent_device_start_with_stale_position(processor, position_cache):
     )
 
     assert cmd_type == "osmnote_reject"
-    assert "se prendió hace poco" in response or "GPS" in response
+    assert "se prendió hace poco" in response
+    assert "un poco más" in response
+    assert "muy vieja" not in response
 
 
 def test_old_device_start_works_normal(processor, position_cache):
@@ -112,3 +112,65 @@ def test_recent_device_with_fresh_position(processor, position_cache):
 
     # Should work if position is fresh
     assert cmd_type == "osmnote_queued"
+
+
+@pytest.mark.parametrize("gps", ["missing", "stale"])
+def test_uptime_30_uses_numbered_recent_start(processor, position_cache, gps):
+    """Under 60 s, recent-start rejection includes a positive wait."""
+    node_id = "uptime-30"
+    _prepare_unusable_gps(position_cache, node_id, gps)
+
+    cmd_type, response = processor.process_message(
+        node_id, "#osmnote test message", device_uptime=30
+    )
+
+    wait_time = max(1, int(DEVICE_UPTIME_GPS_WAIT - 30))
+    assert cmd_type == "osmnote_reject"
+    assert "se prendió hace poco" in response
+    assert f"Espera {wait_time} segundos más" in response
+    assert "no hay GPS reciente" not in response
+    assert "muy vieja" not in response
+
+
+@pytest.mark.parametrize("gps", ["missing", "stale"])
+def test_uptime_90_recent_start_without_count(processor, position_cache, gps):
+    """Between 60 s and 120 s, ask to wait without a zero or negative count."""
+    node_id = "uptime-90"
+    _prepare_unusable_gps(position_cache, node_id, gps)
+
+    cmd_type, response = processor.process_message(
+        node_id, "#osmnote test message", device_uptime=90
+    )
+
+    assert cmd_type == "osmnote_reject"
+    assert "se prendió hace poco" in response
+    assert "un poco más a que el GPS se estabilice" in response
+    assert "segundos más" not in response
+    assert "0 segundos" not in response
+    assert "-30" not in response
+    assert "no hay GPS reciente" not in response
+    assert "muy vieja" not in response
+
+
+@pytest.mark.parametrize("gps", ["missing", "stale"])
+def test_uptime_150_uses_generic_gps_reject(processor, position_cache, gps):
+    """At or past 120 s, a recent boot is no longer the reason for rejection."""
+    node_id = "uptime-150"
+    _prepare_unusable_gps(position_cache, node_id, gps)
+
+    cmd_type, response = processor.process_message(
+        node_id, "#osmnote test message", device_uptime=150
+    )
+
+    assert cmd_type == "osmnote_reject"
+    assert "se prendió hace poco" not in response
+    if gps == "missing":
+        assert "no hay GPS reciente" in response
+    else:
+        assert "muy vieja" in response
+
+
+def _prepare_unusable_gps(position_cache, node_id, gps):
+    if gps == "stale":
+        position_cache.update(node_id, 4.6097, -74.0817)
+        position_cache.positions[node_id].received_at = time.time() - (POS_MAX + 30)

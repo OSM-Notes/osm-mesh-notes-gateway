@@ -45,6 +45,9 @@ msgstr "❌ Device was recently started, so position is not accurate.\n"
 msgid "Espera {wait_time} segundos más para que el GPS se estabilice y reenvía.\n"
 msgstr "Wait {wait_time} more seconds for GPS to stabilize and resend.\n"
 
+msgid "Espera un poco más a que el GPS se estabilice y reenvía.\n"
+msgstr "Wait a little longer for the GPS to stabilize and resend.\n"
+
 msgid "❌ Las coordenadas GPS recibidas son inválidas.\n"
 msgstr "❌ Received GPS coordinates are invalid.\n"
 

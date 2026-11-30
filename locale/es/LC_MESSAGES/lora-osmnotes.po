@@ -45,6 +45,9 @@ msgstr "❌ El dispositivo se prendió hace poco, por lo que la posición no es 
 msgid "Espera {wait_time} segundos más para que el GPS se estabilice y reenvía.\n"
 msgstr "Espera {wait_time} segundos más para que el GPS se estabilice y reenvía.\n"
 
+msgid "Espera un poco más a que el GPS se estabilice y reenvía.\n"
+msgstr "Espera un poco más a que el GPS se estabilice y reenvía.\n"
+
 msgid "❌ Las coordenadas GPS recibidas son inválidas.\n"
 msgstr "❌ Las coordenadas GPS recibidas son inválidas.\n"
 

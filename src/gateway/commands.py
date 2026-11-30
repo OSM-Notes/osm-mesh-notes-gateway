@@ -63,12 +63,21 @@ def MSG_REJECT_NO_GPS(locale: Optional[str] = None):
     )
 
 
-def MSG_REJECT_NO_GPS_RECENT_START(wait_time: int, locale: Optional[str] = None):
-    return (
-        _("❌ El dispositivo se prendió hace poco, por lo que la posición no es precisa.\n", locale)
-        + _(
+def MSG_REJECT_NO_GPS_RECENT_START(wait_time: Optional[int] = None, locale: Optional[str] = None):
+    """Recent boot without usable GPS.
+
+    ``wait_time`` is shown only while uptime is still under DEVICE_UPTIME_GPS_WAIT.
+    After that, and until DEVICE_UPTIME_RECENT, ask to wait without a second count.
+    """
+    if wait_time is None:
+        wait_line = _("Espera un poco más a que el GPS se estabilice y reenvía.\n", locale)
+    else:
+        wait_line = _(
             "Espera {wait_time} segundos más para que el GPS se estabilice y reenvía.\n", locale
         ).format(wait_time=wait_time)
+    return (
+        _("❌ El dispositivo se prendió hace poco, por lo que la posición no es precisa.\n", locale)
+        + wait_line
         + _("⚠️ No envíes datos personales ni emergencias de cualquier tipo.", locale)
     )
 
@@ -653,6 +662,19 @@ class CommandProcessor:
             lang=lang_display
         )
 
+    def _reject_recent_start(
+        self, device_uptime: Optional[float], locale: Optional[str]
+    ) -> Optional[Tuple[str, str]]:
+        """Recent-boot rejection when there is no usable GPS, or None."""
+        if device_uptime is None or device_uptime >= DEVICE_UPTIME_RECENT:
+            return None
+        if device_uptime < DEVICE_UPTIME_GPS_WAIT:
+            wait_time = max(1, int(DEVICE_UPTIME_GPS_WAIT - device_uptime))
+            return "osmnote_reject", MSG_REJECT_NO_GPS_RECENT_START(
+                wait_time=wait_time, locale=locale
+            )
+        return "osmnote_reject", MSG_REJECT_NO_GPS_RECENT_START(locale=locale)
+
     def _handle_osmnote(
         self,
         node_id: str,
@@ -723,13 +745,9 @@ class CommandProcessor:
         else:
             # Normal GPS validation flow (when not using message position from node_info)
             if not position:
-                # Check if device was recently started
-                if device_uptime is not None and device_uptime < DEVICE_UPTIME_RECENT:
-                    wait_time = int(DEVICE_UPTIME_GPS_WAIT - device_uptime)
-                    if wait_time > 0:
-                        return "osmnote_reject", MSG_REJECT_NO_GPS_RECENT_START(
-                            wait_time=wait_time, locale=locale
-                        )
+                recent = self._reject_recent_start(device_uptime, locale)
+                if recent:
+                    return recent
                 return "osmnote_reject", MSG_REJECT_NO_GPS(locale=locale)
 
             # Validate coordinates
@@ -743,13 +761,9 @@ class CommandProcessor:
                 # Check position age (only when using cache - we already trust node_info for this note)
                 pos_age = self.position_cache.get_age(node_id)
                 if pos_age is None or pos_age > POS_MAX:
-                    # Check if device was recently started
-                    if device_uptime is not None and device_uptime < DEVICE_UPTIME_RECENT:
-                        wait_time = int(DEVICE_UPTIME_GPS_WAIT - device_uptime)
-                        if wait_time > 0:
-                            return "osmnote_reject", MSG_REJECT_NO_GPS_RECENT_START(
-                                wait_time=wait_time, locale=locale
-                            )
+                    recent = self._reject_recent_start(device_uptime, locale)
+                    if recent:
+                        return recent
                     return "osmnote_reject", MSG_REJECT_STALE_GPS(locale=locale)
 
         # Determine if position is approximate

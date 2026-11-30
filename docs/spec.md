@@ -129,7 +129,10 @@ Rechazar `(0,0)`, lat fuera de [-90,90], lon fuera de [-180,180].
 
 ### 7.5 Arranque reciente del dispositivo
 
-Si hay `device_uptime` < `DEVICE_UPTIME_RECENT` (120 s) y no hay GPS usable, mensaje específico pidiendo esperar (`DEVICE_UPTIME_GPS_WAIT` = 60 s).
+Si `device_uptime` < `DEVICE_UPTIME_RECENT` (120 s) y no hay GPS usable (no hay posición, o la del cache supera `POS_MAX`), el rechazo es `MSG_REJECT_NO_GPS_RECENT_START`, no el genérico de sin GPS o GPS viejo.
+
+- Con `device_uptime` < `DEVICE_UPTIME_GPS_WAIT` (60 s), el texto incluye `wait_time = max(1, DEVICE_UPTIME_GPS_WAIT - uptime)` segundos.
+- Entre 60 s y 120 s, el texto pide esperar un poco más a que el GPS se estabilice, sin un número de segundos (ni cero ni negativo).
 
 ### 7.6 Bypass de depuración
 
