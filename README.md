@@ -214,7 +214,7 @@ Este sistema **NO debe usarse** para:
 - **Canal público**: Los mensajes viajan por un canal LoRa público, cualquier nodo en el mismo canal puede leerlos
 - **Datos personales**: NO envíes información personal identificable (nombres, números de teléfono, direcciones específicas)
 - **Notas públicas**: Las notas creadas en OSM son públicas y visibles para cualquiera
-- **Advertencias automáticas**: Todos los mensajes del sistema incluyen advertencias de privacidad
+- **Advertencias automáticas**: los rechazos y la ayuda siempre incluyen el aviso de privacidad. En los ACK de éxito, cola y duplicado el aviso sale cada 5 notas del nodo, para ahorrar bytes en LoRa.
 
 ### 📍 **Alcance del sistema**
 
@@ -374,13 +374,13 @@ sudo chown -R pi:pi /var/lib/lora-osmnotes  # Ajustar según tu usuario
 ### No se reciben mensajes desde Meshtastic
 
 **Verificar conexión serial:**
-```bash
-# Usar script de detección
-bash scripts/detect_serial.sh
 
-# Probar conexión directa (requiere permisos)
-sudo screen /dev/ttyACM0 9600
-# Presionar Ctrl+A luego K para salir
+El puerto habla protobuf de Meshtastic, no texto a 9600 baudios. No lo abras con `screen`: se lo quitas al servicio.
+
+```bash
+bash scripts/detect_serial.sh
+cat /var/lib/lora-osmnotes/.env | grep SERIAL_PORT
+sudo journalctl -u lora-osmnotes -f
 ```
 
 **Verificar configuración:**
@@ -439,7 +439,7 @@ El sistema evita crear notas duplicadas si coinciden:
 
 ### Store-and-Forward
 
-El sistema usa SQLite para almacenar reportes localmente cuando no hay Internet, garantizando que ningún reporte se pierda. Los reportes pendientes se envían automáticamente cuando se restaura la conexión.
+El sistema usa SQLite para almacenar reportes localmente cuando no hay Internet. Un corte de red, aunque dure horas o días, no agota los reintentos: la nota sigue `pending` y el worker la envía cuando el POST a OSM vuelve a funcionar. Solo un rechazo definitivo de la API (solicitud inválida) detiene esa nota tras 3 intentos.
 
 ---
 

@@ -110,10 +110,10 @@ sudo systemctl restart lora-osmnotes
 ```
 
 Comportamiento (`spec.md`):
-- No envía DMs reales ni POSTs a OSM (según implementación: logs + IDs mock en worker)
-- Sirve para practicar flujo de comandos y roles Meshtastic
+- No envía DMs reales ni POSTs a OSM. El taller no muestra en el T-Echo los textos de la tarjeta de campo; la confirmación está en el log del servicio.
+- Las notas de práctica quedan `pending`. No se cierran con un id falso de OSM.
 
-Antes de operación real: `DRY_RUN=false` y verificar con un `#osmnote` controlado (texto claro tipo “PRUEBA — borrar”).
+Antes de operación real: revisa o borra la cola de práctica (si no, al quitar `DRY_RUN` esas notas se suben). Luego `DRY_RUN=false`, reinicia el servicio y verifica con un `#osmnote` controlado (texto claro tipo “PRUEBA — borrar”).
 
 ---
 

@@ -81,3 +81,9 @@ def test_check_duplicate(db):
     # Different location
     is_dup3 = db.check_duplicate(node_id, text, 10.0, 20.0, time_bucket)
     assert not is_dup3
+
+    # Neighboring 4-decimal cells are not duplicates, even if they are ~6 m apart.
+    db.create_note(node_id, 1.00004, 2.0, "cell", "cell")
+    assert not db.check_duplicate(node_id, "cell", 1.00006, 2.0, time_bucket)
+    # Same SQLite cell (ROUND half away from zero).
+    assert db.check_duplicate(node_id, "cell", 1.000041, 2.0, time_bucket)

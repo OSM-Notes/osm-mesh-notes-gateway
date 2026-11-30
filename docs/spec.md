@@ -147,7 +147,7 @@ Objetivo: evitar reintentos accidentales, **no** colapsar eventos reales distint
 Duplicado **solo si** coinciden todas:
 1. Mismo `node_id`
 2. Texto normalizado idéntico (trim + colapsar espacios; incluye prefijo de aproximación si aplica)
-3. Ubicación cercana: lat/lon a `DEDUP_LOCATION_PRECISION` = 4 decimales (~11 m)
+3. Ubicación cercana: `ROUND(lat, 4)` y `ROUND(lon, 4)` de SQLite, en la coordenada guardada y en la nueva (`DEDUP_LOCATION_PRECISION` = 4, ~11 m). El redondeo de mitades es alejándose de cero, no el de Python.
 4. Mismo bucket temporal: `floor(recv_time / DEDUP_TIME_BUCKET_SECONDS)` con bucket = 120 s
 
 Explícito:
@@ -179,7 +179,7 @@ Variantes de nota: `#osmnote`, `#osmnotes`, `#osm-note`, `#osm-notes`, `#osm_not
 Reglas:
 - Solo hashtag sin texto → rechazo “falta texto”
 - Texto > `MESHTASTIC_MAX_MESSAGE_LENGTH` (200) → rechazo
-- Rate limit por nodo: `USER_RATE_LIMIT_MAX_MESSAGES` = 5 en ventana de 60 s
+- Rate limit por nodo: `USER_RATE_LIMIT_MAX_MESSAGES` = 5 notas creadas en ventana de 60 s. Un rechazo (GPS, texto, coordenadas) o un duplicado no consume cupo
 - Texto libre sin comando → **ignore** (sin respuesta)
 
 Chequeo de Internet en `#osmstatus`: HTTP a `https://www.openstreetmap.org` (misma dependencia operativa que el upload).  
@@ -227,7 +227,9 @@ Ruta por defecto: `/var/lib/lora-osmnotes/gateway.db` (`DATA_DIR`).
 
 ### 11.1 Tabla `notes`
 
-Campos: `id`, `local_queue_id` (`Q-0001`), `node_id`, `created_at` (UTC), `lat`, `lon`, `text_original`, `text_normalized`, `status` (`pending`|`sent`), `osm_note_id`, `osm_note_url`, `sent_at`, `last_error`, `notified_sent`, `notified_failed`.
+Campos: `id`, `local_queue_id` (`Q-0001`), `node_id`, `created_at` (UTC), `lat`, `lon`, `text_original`, `text_normalized`, `status` (`pending`|`sending`|`sent`), `osm_note_id`, `osm_note_url`, `sent_at`, `last_error`, `notified_sent`, `notified_failed`.
+
+`sending` es el reclamo atómico de un POST en curso. El envío inmediato y el worker solo envían si ese UPDATE cambia una fila. Al arrancar el proceso, las filas que quedaron en `sending` vuelven a `pending`.
 
 `notified_sent` marca el DM de cola a nota. `notified_failed` marca el DM de reintentos agotados. Son independientes.
 
@@ -246,17 +248,19 @@ PRAGMAs: `WAL`, `synchronous=FULL`.
 - Intervalo: `WORKER_INTERVAL` = 30 s
 - Rate limit global: ≥ `OSM_RATE_LIMIT_SECONDS` = 3 s entre POSTs
 - Endpoint: `POST https://api.openstreetmap.org/api/0.6/notes.json`
-- Reintentos: hasta `OSM_MAX_RETRIES` = 3 en la misma pasada de `process_pending`; `OSM_RETRY_DELAY_SECONDS` = 60 s solo entre fallos de esa nota. No hay esa pausa entre notas que tuvieron éxito
-- `last_error` persiste `… (intento n/N)` en cada fallo. `(intento 3/3)` evita nuevos intentos, también en un proceso nuevo, hasta intervención
-- El DM de fallo por reintentos agotados se recuerda con `notified_failed` y no reutiliza `notified_sent`.
+- Fallo transitorio (sin conexión, timeout, HTTP 429, HTTP 5xx): un intento por nota en esa pasada. No avanza el contador permanente, no duerme 60 s y la nota sigue `pending`. El siguiente ciclo del worker vuelve a intentar. Un corte de horas o días no agota la cola.
+- Fallo definitivo (HTTP 400, y HTTP 403 que no sea rate limit): hasta `OSM_MAX_RETRIES` = 3 en la misma pasada; `OSM_RETRY_DELAY_SECONDS` = 60 s solo entre esos fallos de esa nota. No hay esa pausa entre notas que tuvieron éxito
+- En un fallo definitivo, `last_error` persiste `… (intento n/N)`. `(intento 3/3)` evita nuevos intentos, también en un proceso nuevo, hasta intervención. Esas filas no entran en el `LIMIT` de la pasada, así que no tapan una nota más nueva
+- El envío inmediato que falla por red no escribe el contador permanente
+- El DM de fallo por reintentos agotados se recuerda con `notified_failed` y no reutiliza `notified_sent`. Un fallo transitorio no dispara ese DM
 
-`DRY_RUN=true`: no envía DMs reales ni llama a OSM (logs + IDs mock).
+`DRY_RUN=true`: no envía DMs reales ni llama a OSM. La nota queda `pending`; no se marca `sent` con un id falso. Al poner `DRY_RUN=false`, esas filas se vuelven enviables: hay que revisar o borrar la cola de práctica antes de operar. El T-Echo no muestra los textos de la tarjeta de campo; el operador los ve en el log. `send_note` puede devolver un id mock solo para quien lo llama directo; el worker no lo persiste.
 
 ---
 
 ## 13. Tiempo / NTP
 
-En despliegues sin reloj estable, al arrancar el proceso guarda el reloj de pared y un reloj monotónico. Cuando `timedatectl` indica reloj sincronizado, el desfase es `(time.time() - reloj_pared_arranque) - (monotonic_ahora - monotonic_arranque)`: solo el salto NTP, sin el uptime. Si el valor absoluto es mayor de 60 s, se suma ese desfase solo a `created_at` de notas `pending`. La decisión vive en memoria del proceso; un reinicio puede corregir otra vez. Ver `docs/TIME_CONFIGURATION.md`.
+En despliegues sin reloj estable, al arrancar el proceso guarda el reloj de pared y un reloj monotónico. Cuando `timedatectl` indica reloj sincronizado, el desfase es `(time.time() - reloj_pared_arranque) - (monotonic_ahora - monotonic_arranque)`: solo el salto NTP, sin el uptime. Un reloj atrasado pero estable no cambia la edad del GPS, porque esa edad es una resta de dos lecturas del mismo reloj. Si el valor absoluto del salto es mayor de 60 s, se suma ese desfase a `created_at` de notas `pending` y a `position_cache.received_at`. La decisión vive en memoria del proceso; un reinicio puede corregir otra vez. Ver `docs/TIME_CONFIGURATION.md`.
 
 Timezone por defecto: `America/Bogota` (`TZ`).
 

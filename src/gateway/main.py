@@ -186,34 +186,53 @@ class Gateway:
         Returns: dict with note info if sent, None otherwise.
         """
         try:
+            from . import config as app_config
+
+            if app_config.DRY_RUN:
+                logger.info(f"[DRY_RUN] Would send note {local_queue_id} immediately")
+                return None
+
             # Get the specific note
             note = self.db.get_note_by_queue_id(local_queue_id)
             if not note or note["status"] != "pending":
+                if note and note["status"] == "sent" and note.get("osm_note_id"):
+                    return {"id": note["osm_note_id"], "url": note["osm_note_url"]}
                 return None
 
-            # Get user's preferred language for attribution
-            user_locale = self.db.get_user_language(note["node_id"])
+            if not self.db.claim_note(local_queue_id):
+                note = self.db.get_note_by_queue_id(local_queue_id)
+                if note and note["status"] == "sent" and note.get("osm_note_id"):
+                    return {"id": note["osm_note_id"], "url": note["osm_note_url"]}
+                return None
 
-            result = self.osm_worker.send_note(
-                lat=note["lat"],
-                lon=note["lon"],
-                text=note["text_normalized"],
-                locale=user_locale,
-            )
+            try:
+                # Get user's preferred language for attribution
+                user_locale = self.db.get_user_language(note["node_id"])
 
-            if result:
-                # Update note as sent
-                self.db.update_note_sent(
-                    local_queue_id=note["local_queue_id"],
-                    osm_note_id=result["id"],
-                    osm_note_url=result["url"],
+                result, _error, _transient = self.osm_worker.post_outcome(
+                    lat=note["lat"],
+                    lon=note["lon"],
+                    text=note["text_normalized"],
+                    locale=user_locale,
                 )
-                # Immediate success ACK is sent by the caller; mark notified so
-                # the worker does not also send a Q→Note DM for the same note.
-                self.db.mark_notified_sent(note["local_queue_id"])
-                return result
 
-            return None
+                if result:
+                    # Update note as sent
+                    self.db.update_note_sent(
+                        local_queue_id=note["local_queue_id"],
+                        osm_note_id=result["id"],
+                        osm_note_url=result["url"],
+                    )
+                    # Immediate success ACK is sent by the caller; mark notified so
+                    # the worker does not also send a Q→Note DM for the same note.
+                    self.db.mark_notified_sent(note["local_queue_id"])
+                    return result
+
+                # A network failure leaves the row pending with no permanent attempt
+                # counter. The worker retries it when connectivity returns.
+                return None
+            finally:
+                self.db.release_note(local_queue_id)
         except Exception as e:
             logger.error(f"Error in immediate send: {e}")
             return None
@@ -304,17 +323,20 @@ class Gateway:
             return
 
         logger.info(
-            f"Detected NTP jump: {time_offset:.1f} seconds. Applying correction to pending notes..."
+            f"Detected NTP jump: {time_offset:.1f} seconds. "
+            "Applying correction to pending notes and cached GPS ages..."
         )
 
         adjusted_count = self.db.adjust_pending_notes_timestamps(time_offset)
+        adjusted_positions = self.db.adjust_position_timestamps(time_offset)
 
-        if adjusted_count > 0:
+        if adjusted_count > 0 or adjusted_positions > 0:
             logger.info(
-                f"Time correction applied: adjusted {adjusted_count} pending notes by {time_offset:.1f} seconds"
+                f"Time correction applied: {adjusted_count} pending notes and "
+                f"{adjusted_positions} cached positions by {time_offset:.1f} seconds"
             )
         else:
-            logger.debug("No pending notes to adjust")
+            logger.debug("No pending notes or cached positions to adjust")
 
         self._time_correction_applied = True
 
@@ -352,6 +374,10 @@ class Gateway:
         logger.info(f"Database: {self.db.db_path}")
 
         self.running = True
+
+        released = self.db.release_stuck_sends()
+        if released:
+            logger.info(f"Requeued {released} notes left in sending by a previous process")
 
         # Start serial connection
         self.serial.start()

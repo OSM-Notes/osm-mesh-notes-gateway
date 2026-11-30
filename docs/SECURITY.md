@@ -101,7 +101,8 @@ sudo usermod -a -G dialout service_user
 
 The gateway makes outbound HTTPS connections to:
 - `api.openstreetmap.org` (OSM Notes API)
-- `www.google.com` (for Internet connectivity check)
+- `www.openstreetmap.org` (`#osmstatus` connectivity check)
+- `nominatim.openstreetmap.org` (optional reverse geocoding on success ACKs)
 
 Ensure firewall rules allow these connections.
 

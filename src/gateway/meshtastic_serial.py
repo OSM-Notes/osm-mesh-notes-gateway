@@ -453,10 +453,18 @@ class MeshtasticSerial:
                         except ValueError:
                             logger.debug(f"Could not parse node_id {node_id} to node number")
 
-                    if node_num:
+                    if node_num is not None or node_id:
                         logger.debug(f"Looking up node info for {node_id} (node_num={node_num})")
                         try:
-                            node_info = self.interface.nodes.get(node_num)
+                            # nodes is keyed by the !hex id. nodesByNum is keyed by the integer.
+                            node_info = None
+                            nodes_by_num = getattr(self.interface, "nodesByNum", None)
+                            if isinstance(nodes_by_num, dict) and node_num is not None:
+                                node_info = nodes_by_num.get(node_num)
+                            if not node_info:
+                                nodes = getattr(self.interface, "nodes", None)
+                                if isinstance(nodes, dict):
+                                    node_info = nodes.get(node_id)
                         except Exception as e:
                             logger.warning(f"Error getting node info for {node_id}: {e}")
                             node_info = None
@@ -515,8 +523,6 @@ class MeshtasticSerial:
                                     logger.warning(f"No position info in nodeinfo for {node_id}")
                         else:
                             logger.debug(f"No node info found for {node_id} (node_num={node_num})")
-                    else:
-                        logger.debug(f"Could not determine node_num for {node_id}")
             except Exception as e:
                 logger.warning(f"Could not get device info for {node_id}: {e}", exc_info=True)
 

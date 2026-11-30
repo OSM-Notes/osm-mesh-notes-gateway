@@ -55,9 +55,10 @@ Viga principal agrietada. Tránsito peligroso.
 
 **Ejemplo de mensaje**:
 ```
-#osmnote Nueva construcción en zona protegida. 
-Coordenadas: 4.1234, -73.5678. Sin permisos visibles.
+#osmnote Nueva construcción en zona protegida. Sin permisos visibles.
 ```
+
+El pin de la nota es el GPS del T-Echo. Un par de coordenadas escrito en el texto no mueve el pin.
 
 **Resultado**: Historial de cambios documentado en OSM con timestamps precisos.
 
@@ -92,10 +93,12 @@ Cableado expuesto. Peligro eléctrico.
 ```
 **Respuesta esperada**:
 ```
-✅ Gateway activo
-🌐 Internet: Conectado
-📊 Cola: 0 notas pendientes
-📡 Nodos: 5 conocidos
+ℹ️ Gateway activo
+Internet: ✅ OK
+Cola: 0 (tuyas: 0)
+Hoy: 1 enviadas / 1 nuevas
+Último envío: hace 4 min (#456789)
+Errores en cola: 0
 ```
 
 #### Crear una nota
@@ -103,11 +106,12 @@ Cableado expuesto. Peligro eléctrico.
 #osmnote Bache grande en carretera principal. 
 Necesita reparación urgente.
 ```
-**Respuesta esperada**:
+**Respuesta esperada** (el aviso de privacidad se añade solo cada 5 notas del nodo):
 ```
-✅ Nota creada: Q-12345
-📍 Ubicación: Barrio Centro
-🌐 Ver en OSM: https://www.openstreetmap.org/note/456789
+✅ Reporte recibido y nota creada en OSM.
+📝 Nota: #456789
+https://www.openstreetmap.org/note/456789
+📍 Ubicación: Barrio Centro, Bogotá, Colombia
 ```
 
 #### Ver ayuda
@@ -144,9 +148,10 @@ Necesita reparación urgente.
 
 5. **Gateway responde** al usuario:
    ```
-   ✅ Nota creada: Q-12345
+   ✅ Reporte recibido y nota creada en OSM.
+   📝 Nota: #456789
+   https://www.openstreetmap.org/note/456789
    📍 Ubicación: Vereda La Esperanza
-   🌐 Ver en OSM: https://www.openstreetmap.org/note/456789
    ```
 
 ---
@@ -162,48 +167,48 @@ Necesita reparación urgente.
 
 3. **Gateway valida** y crea entrada en base de datos local
    - Estado: `pending` (pendiente de envío)
-   - ID local: `Q-12346`
+   - ID local: `Q-0002`
 
 4. **Gateway responde** al usuario:
    ```
-   ⏳ Nota en cola: Q-12346
-   Se enviará cuando haya Internet
+   ✅ Reporte recibido. Quedó en cola para enviar cuando haya Internet.
+   📦 En cola: Q-0002
    ```
 
-5. **Más tarde**, cuando el gateway tiene Internet:
-   - Worker procesa cola de notas pendientes
-   - Envía nota a OSM
-   - Actualiza estado a `sent`
-   - Nota visible en OSM
+5. **Más tarde**, cuando vuelve Internet (minutos, horas o días después):
+   - El worker vuelve a intentar las notas `pending`
+   - Un fallo de red no gasta los 3 intentos ni saca la nota de la cola
+   - Cuando el POST funciona, el estado pasa a `sent` y la nota queda visible en OSM
+   - Solo un rechazo definitivo de la API (datos inválidos) detiene esa nota tras 3 intentos
 
 ---
 
-### Flujo 3: Múltiples Reportes del Mismo Evento
+### Flujo 3: Reintento del mismo reportero
 
-**Escenario**: Varios usuarios reportan el mismo problema desde diferentes ubicaciones.
+**Escenario**: la misma persona reenvía el mismo texto al instante, desde el mismo sitio.
 
 1. **Usuario A** envía:
    ```
    #osmnote Accidente de tránsito en intersección principal
    ```
 
-2. **Usuario B** envía (5 minutos después, desde otra ubicación):
+2. **El mismo usuario** lo reenvía enseguida, sin moverse:
    ```
    #osmnote Accidente de tránsito en intersección principal
    ```
 
-3. **Gateway detecta duplicado**:
+3. **Gateway detecta duplicado** solo si coinciden las cuatro cosas:
+   - Mismo nodo
    - Texto normalizado idéntico
-   - Ubicaciones cercanas (dentro del radio de deduplicación)
-   - Mismo bucket temporal (120 segundos)
+   - Misma celda de 4 decimales (~11 m)
+   - Mismo bloque de 120 segundos
 
-4. **Gateway responde** al Usuario B:
+4. **Gateway responde**:
    ```
-   ⚠️ Nota duplicada detectada
-   Ya existe: Q-12345
+   ✅ Reporte recibido (ya estaba registrado).
    ```
 
-5. **Solo una nota** se crea en OSM (evita spam)
+5. **Otro reportero**, u otro lugar, o el mismo texto pasados más de 2 minutos, crea otra nota. El gateway no colapsa reportes de personas distintas.
 
 ---
 
@@ -283,24 +288,16 @@ Máximo 200 caracteres
 
 ### Usando "Append to message" en Meshtastic
 
-En la app Meshtastic, puedes usar "Quick Chat" para agregar texto a un mensaje existente:
+Quick Chat antepone `#osmnote` al borrador **antes** de enviarlo. Sale un solo paquete.
 
-1. **Primer mensaje**:
-   ```
-   #osmnote Problema en
-   ```
-
-2. **Segundo mensaje** (usando "Append to message"):
-   ```
-   intersección principal
-   ```
-
-3. **Resultado**: El gateway recibe el mensaje completo:
+1. En Quick Chat agrega `#osmnote` y desactiva “Instantly send”.
+2. Eliges esa entrada y escribes el reporte.
+3. El gateway recibe un único mensaje:
    ```
    #osmnote Problema en intersección principal
    ```
 
-**Nota**: Esto es útil para mensajes largos que exceden el límite de un solo mensaje Meshtastic.
+El gateway no junta dos mensajes. Si envías `#osmnote Problema en` y después, aparte, `intersección principal`, el segundo no tiene hashtag y se ignora. Un texto de más de 200 caracteres se rechaza; hay que acortarlo.
 
 ---
 
@@ -373,10 +370,10 @@ Gateway: ⚠️ No hay GPS válido reciente
 **Ejemplo**:
 ```
 Usuario: #osmnote Bache en carretera
-Gateway: ⚠️ Nota duplicada detectada
-         Ya existe: Q-12345
-         Ver en OSM: https://www.openstreetmap.org/note/456789
+Gateway: ✅ Reporte recibido (ya estaba registrado).
 ```
+
+Eso ocurre con el mismo nodo, el mismo texto, la misma celda de ~11 m y dentro de 120 segundos.
 
 ---
 
@@ -384,7 +381,7 @@ Gateway: ⚠️ Nota duplicada detectada
 
 **Causa**: El mensaje excede el límite de caracteres.
 
-**Solución**: Acorta el mensaje o usa múltiples mensajes con "Append to message".
+**Solución**: Acorta el mensaje. Quick Chat solo antepone el hashtag; no parte un texto largo en varios paquetes.
 
 **Ejemplo**:
 ```
@@ -442,8 +439,7 @@ Necesitan refugio y alimentos.
 
 **Ejemplo**:
 ```
-#osmnote Área deforestada ilegalmente. 
-Coordenadas: 4.1234, -73.5678. Evidencia fotográfica disponible.
+#osmnote Área deforestada ilegalmente. Evidencia en el puesto base.
 ```
 
 **Beneficio**: Documentación con timestamps precisos para seguimiento legal.
@@ -501,28 +497,25 @@ Zona sin cobertura eléctrica estable.
 ### Respuesta de Éxito
 
 ```
-✅ Nota creada: Q-12345
-📍 Ubicación: Barrio Centro, Calle Principal
-🌐 Ver en OSM: https://www.openstreetmap.org/note/456789
-
-⚠️ No envíes datos personales ni información sensible.
-Este sistema es público y abierto.
+✅ Reporte recibido y nota creada en OSM.
+📝 Nota: #456789
+https://www.openstreetmap.org/note/456789
+📍 Ubicación: Barrio Centro, Bogotá, Colombia
 ```
+
+El aviso «No envíes datos personales…» se añade en este ACK, en el de cola y en el de duplicado solo cuando el total de notas de ese nodo es múltiplo de 5. Los rechazos y `#osmhelp` lo llevan siempre.
 
 ### Respuesta de Cola (sin Internet)
 
 ```
-⏳ Nota en cola: Q-12346
-Se enviará cuando haya Internet
-📍 Ubicación: Vereda La Esperanza
+✅ Reporte recibido. Quedó en cola para enviar cuando haya Internet.
+📦 En cola: Q-0002
 ```
 
 ### Respuesta de Duplicado
 
 ```
-⚠️ Nota duplicada detectada
-Ya existe: Q-12345
-🌐 Ver nota existente: https://www.openstreetmap.org/note/456789
+✅ Reporte recibido (ya estaba registrado).
 ```
 
 ### Respuesta de Error

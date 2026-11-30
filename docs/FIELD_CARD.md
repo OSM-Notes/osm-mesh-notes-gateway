@@ -8,7 +8,7 @@
 
 ### Crear un reporte
 
-1. Enciende el T-Echo **al aire libre** y espera **30–60 segundos** (GPS).
+1. Enciende el T-Echo **al aire libre**. 30–60 segundos bastan para un primer fix; espera **1–2 minutos** si puedes, porque el primer punto suele ir desviado.
 2. App Meshtastic: región LoRa = **ANZ** (Colombia), mismo canal que el gateway.
 3. Envía:
 
@@ -54,7 +54,7 @@ Las notas en OpenStreetMap son **públicas**. El canal de radio puede ser escuch
 
 ### Send a report
 
-1. Power on the T-Echo **outdoors** and wait **30–60 seconds** (GPS).
+1. Power on the T-Echo **outdoors**. 30–60 seconds is enough for a first fix; wait **1–2 minutes** when you can, because the first point is often off.
 2. Meshtastic app: LoRa region **ANZ** (Colombia default), same channel as the gateway.
 3. Send:
 

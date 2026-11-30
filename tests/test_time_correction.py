@@ -287,6 +287,8 @@ def test_check_and_apply_time_correction_large_offset(
     gateway = Gateway()
     note_id = gateway.db.create_note("node1", 1.0, 2.0, "test", "test")
     original_time = _created_at(gateway.db, note_id)
+    received_at = 1_000_000.0
+    gateway.db.save_position("node1", 4.6, -74.0, received_at, 1)
 
     # Two-hour wall step with the monotonic clock held still: the jump is 7200s.
     gateway._startup_wall = 1_000_000.0
@@ -299,6 +301,8 @@ def test_check_and_apply_time_correction_large_offset(
     assert gateway._time_correction_applied is True
     diff = _shift_seconds(original_time, _created_at(gateway.db, note_id))
     assert abs(diff - 7200.0) < 1.0
+    cached = gateway.db.get_position("node1")
+    assert abs(cached["received_at"] - (received_at + 7200.0)) < 1.0
 
 
 @patch("gateway.main.MeshtasticSerial")

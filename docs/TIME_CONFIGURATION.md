@@ -16,8 +16,8 @@ Este documento describe las consideraciones y recomendaciones para configurar el
 
 Si el tiempo del sistema es incorrecto:
 
-- **Validación GPS fallará**: El sistema calcula la edad de posiciones usando `time.time()`. Si el tiempo está mal, posiciones recientes pueden ser rechazadas como "muy viejas" o viceversa.
-- **Deduplicación puede fallar**: Usa buckets temporales de 120s. Con tiempo incorrecto, mensajes duplicados pueden no ser detectados.
+- **Un salto de reloj invalida la edad del GPS**: la edad es `time.time()` menos `received_at`. Un atraso fijo y estable no cambia esa resta. Cuando NTP mueve el reloj de golpe, las posiciones en caché parecen viejísimas hasta que llega otro paquete de posición, salvo que la corrección también mueva `received_at`.
+- **Deduplicación y “hoy” usan el reloj de pared**: un reloj en el día equivocado cambia el bucket de 120 s frente a notas ya guardadas y el conteo de `#osmcount`. Dos notas nuevas, con el mismo reloj estable, siguen comparándose entre sí.
 - **`#osmcount` mostrará conteos incorrectos**: Calcula "hoy" usando la zona horaria del servidor. Si el tiempo está mal, los conteos serán incorrectos.
 - **Las notas se guardarán con timestamps incorrectos**: Las notas en la base de datos y en OSM tendrán fechas/horas incorrectas.
 
@@ -142,7 +142,7 @@ Esta funcionalidad **está implementada** en el sistema. El gateway automáticam
 1. **Guarda dos relojes al arrancar**: el reloj de pared (`time.time()`) y un reloj monotónico (`time.monotonic()`), en memoria del proceso. El reloj de pared también queda en `system_state` como `startup_timestamp`.
 2. **Detecta sincronización NTP**: en cada ciclo del worker, mientras este proceso no haya decidido, consulta `timedatectl` (`System clock synchronized: yes`).
 3. **Mide solo el salto**: el desfase es `(time.time() - reloj_pared_arranque) - (monotonic_ahora - monotonic_arranque)`. El tiempo que el proceso lleva encendido no forma parte del salto.
-4. **Aplica la corrección solo si hace falta**: si el valor absoluto es mayor de 60 s, suma ese desfase únicamente a `created_at` de notas `pending`. Un salto menor de 60 s no ajusta nada.
+4. **Aplica la corrección solo si hace falta**: si el valor absoluto es mayor de 60 s, suma ese desfase a `created_at` de notas `pending` y a `received_at` de `position_cache`. Un salto menor de 60 s no ajusta nada.
 5. **No toca notas enviadas**: no modifica `created_at` de notas con `status='sent'` (ya están en OSM con su timestamp original).
 
 **Características:**

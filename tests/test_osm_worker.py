@@ -10,6 +10,7 @@ import pytest
 if importlib.util.find_spec("requests") is None:
     sys.modules["requests"] = MagicMock()
 
+from gateway.config import OSM_MAX_RETRIES
 from gateway.database import Database
 from gateway.osm_worker import OSMWorker
 
@@ -107,12 +108,24 @@ def test_send_note_connection_error(mock_post, worker, monkeypatch):
     assert result is None
 
 
-@patch("gateway.osm_worker.OSMWorker.send_note")
+def test_process_pending_dry_run_leaves_note_pending(worker, db, monkeypatch):
+    """Practice mode must not close the row with the mock OSM id."""
+    monkeypatch.setattr("gateway.config.DRY_RUN", True)
+    queue_id = db.create_note("node1", 1.0, 2.0, "taller", "taller")
+
+    assert worker.process_pending(limit=10) == 0
+
+    note = db.get_note_by_queue_id(queue_id)
+    assert note["status"] == "pending"
+    assert note["osm_note_id"] is None
+
+
+@patch("gateway.osm_worker.OSMWorker.post_outcome")
 def test_process_pending_success(mock_send, worker, db):
     """Test processing pending notes successfully."""
     queue_id = db.create_note("node1", 1.0, 2.0, "test", "test")
 
-    mock_send.return_value = {"id": 12345, "url": "https://osm.org/note/12345"}
+    mock_send.return_value = ({"id": 12345, "url": "https://osm.org/note/12345"}, None, False)
 
     sent_count = worker.process_pending(limit=10)
 
@@ -138,10 +151,12 @@ def test_process_pending_failure(mock_post, worker, db, monkeypatch):
     sent_count = worker.process_pending(limit=10)
 
     assert sent_count == 0
+    assert mock_post.call_count == 1
     note = db.get_note_by_queue_id(queue_id)
     assert note["status"] == "pending"
     assert note["last_error"] is not None
-    assert queue_id in worker.retry_counts
+    assert f"(intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES})" not in note["last_error"]
+    assert queue_id not in worker.retry_counts
 
 
 @patch("gateway.osm_worker.requests.post")

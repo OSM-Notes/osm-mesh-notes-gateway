@@ -367,3 +367,26 @@ def test_osmnodes_limits_to_20(processor, db, position_cache):
     assert cmd_type == "osmnodes"
     assert "... y" in response or "... and" in response.lower()
     assert "5 más" in response or "5 more" in response.lower()  # Should show 25 - 20 = 5 more
+
+
+def test_gps_rejects_do_not_consume_rate_limit(processor):
+    """Waiting for a fix can be retried without hitting the 5-message cap."""
+    for _ in range(8):
+        cmd_type, response = processor.process_message("node-gps", "#osmnote sin fix")
+        assert cmd_type == "osmnote_reject"
+        assert "Límite" not in response
+
+
+def test_created_notes_consume_rate_limit(processor, position_cache):
+    """Only notes that are actually queued count toward the limit."""
+    from gateway.config import USER_RATE_LIMIT_MAX_MESSAGES
+
+    node_id = "!abc12345"
+    position_cache.update(node_id, 4.6097, -74.0817)
+    for index in range(USER_RATE_LIMIT_MAX_MESSAGES):
+        cmd_type, _response = processor.process_message(node_id, f"#osmnote reporte {index}")
+        assert cmd_type == "osmnote_queued"
+
+    cmd_type, response = processor.process_message(node_id, "#osmnote reporte extra")
+    assert cmd_type == "osmnote_reject"
+    assert "Límite" in response

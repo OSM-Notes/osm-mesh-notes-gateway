@@ -355,11 +355,6 @@ class CommandProcessor:
         # Check for osmnote
         osmnote_text = self.extract_osmnote(text)
         if osmnote_text is not None:
-            # Check rate limit first
-            allowed, rate_limit_msg = self.rate_limiter.check_rate_limit(node_id, user_lang)
-            if not allowed:
-                return "osmnote_reject", rate_limit_msg
-
             return self._handle_osmnote(
                 node_id,
                 osmnote_text,
@@ -481,7 +476,7 @@ class CommandProcessor:
 
         lines = [_("📝 Últimas {count} notas:", locale).format(count=len(notes))]
         for note in notes:
-            status_icon = "⏳" if note["status"] == "pending" else "✅"
+            status_icon = "⏳" if note["status"] in ("pending", "sending") else "✅"
             # Parse UTC datetime and convert to server timezone
             created_str = note["created_at"]
             try:
@@ -788,6 +783,11 @@ class CommandProcessor:
             time_bucket,
         ):
             return "osmnote_duplicate", MSG_DUPLICATE(locale)
+
+        # Count only a note that passed text and GPS checks and is not a duplicate.
+        allowed, rate_limit_msg = self.rate_limiter.check_rate_limit(node_id, locale or "es")
+        if not allowed:
+            return "osmnote_reject", rate_limit_msg
 
         # Log position used for note (helps debug wrong/missing position)
         pos_age_s = self.position_cache.get_age(node_id) if not use_message_position else None

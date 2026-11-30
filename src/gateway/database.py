@@ -208,18 +208,37 @@ class Database:
                 conn.commit()
                 return local_queue_id
 
-    def get_pending_notes(self, limit: int = 100) -> List[Dict[str, Any]]:
-        """Get pending notes ordered by created_at."""
+    def get_pending_notes(
+        self, limit: int = 100, exclude_exhausted: bool = False
+    ) -> List[Dict[str, Any]]:
+        """Get pending notes ordered by created_at.
+
+        When exclude_exhausted is true, notes whose last_error records the final
+        permanent attempt are omitted so they cannot fill the worker limit.
+        """
+        exhausted = f"(intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES})"
         with self._get_connection() as conn:
-            cursor = conn.execute(
-                """
-                SELECT * FROM notes
-                WHERE status = 'pending'
-                ORDER BY created_at ASC
-                LIMIT ?
-            """,
-                (limit,),
-            )
+            if exclude_exhausted:
+                cursor = conn.execute(
+                    """
+                    SELECT * FROM notes
+                    WHERE status = 'pending'
+                      AND (last_error IS NULL OR instr(last_error, ?) = 0)
+                    ORDER BY created_at ASC
+                    LIMIT ?
+                """,
+                    (exhausted, limit),
+                )
+            else:
+                cursor = conn.execute(
+                    """
+                    SELECT * FROM notes
+                    WHERE status = 'pending'
+                    ORDER BY created_at ASC
+                    LIMIT ?
+                """,
+                    (limit,),
+                )
             return [dict(row) for row in cursor.fetchall()]
 
     def get_note_by_queue_id(self, local_queue_id: str) -> Optional[Dict[str, Any]]:
@@ -234,6 +253,44 @@ class Database:
             )
             row = cursor.fetchone()
             return dict(row) if row else None
+
+    def claim_note(self, local_queue_id: str) -> bool:
+        """Atomically move a pending note to 'sending'. True only for the winner."""
+        with self._get_connection() as conn:
+            cursor = conn.execute(
+                """
+                UPDATE notes
+                SET status = 'sending'
+                WHERE local_queue_id = ? AND status = 'pending'
+            """,
+                (local_queue_id,),
+            )
+            conn.commit()
+            return cursor.rowcount == 1
+
+    def release_note(self, local_queue_id: str):
+        """Return a claimed note to the queue. A row already marked sent is left alone."""
+        with self._get_connection() as conn:
+            conn.execute(
+                """
+                UPDATE notes
+                SET status = 'pending'
+                WHERE local_queue_id = ? AND status = 'sending'
+            """,
+                (local_queue_id,),
+            )
+            conn.commit()
+
+    def release_stuck_sends(self) -> int:
+        """Requeue notes left in 'sending' by a process that stopped mid-POST."""
+        with self._get_connection() as conn:
+            cursor = conn.execute("""
+                UPDATE notes
+                SET status = 'pending'
+                WHERE status = 'sending'
+            """)
+            conn.commit()
+            return cursor.rowcount
 
     def update_note_sent(
         self,
@@ -372,7 +429,7 @@ class Database:
             cursor = conn.execute(
                 """
                 SELECT COUNT(*) as queue FROM notes
-                WHERE node_id = ? AND status = 'pending'
+                WHERE node_id = ? AND status IN ('pending', 'sending')
             """,
                 (node_id,),
             )
@@ -418,7 +475,9 @@ class Database:
     def get_total_queue_size(self) -> int:
         """Get total pending queue size."""
         with self._get_connection() as conn:
-            cursor = conn.execute("SELECT COUNT(*) as count FROM notes WHERE status = 'pending'")
+            cursor = conn.execute(
+                "SELECT COUNT(*) as count FROM notes WHERE status IN ('pending', 'sending')"
+            )
             return cursor.fetchone()["count"]
 
     def get_gateway_status_stats(self, timezone: Optional[str] = None) -> Dict[str, Any]:
@@ -435,7 +494,7 @@ class Database:
         tz, today_local = self._local_calendar_day(timezone)
         with self._get_connection() as conn:
             pending = conn.execute(
-                "SELECT COUNT(*) AS c FROM notes WHERE status = 'pending'"
+                "SELECT COUNT(*) AS c FROM notes WHERE status IN ('pending', 'sending')"
             ).fetchone()["c"]
             sent = conn.execute("SELECT COUNT(*) AS c FROM notes WHERE status = 'sent'").fetchone()[
                 "c"
@@ -452,7 +511,7 @@ class Database:
                     sent_today += 1
             pending_errors = conn.execute("""
                 SELECT COUNT(*) AS c FROM notes
-                WHERE status = 'pending'
+                WHERE status IN ('pending', 'sending')
                   AND last_error IS NOT NULL
                   AND last_error != ''
                 """).fetchone()["c"]
@@ -479,27 +538,31 @@ class Database:
         lon: float,
         time_bucket: int,
     ) -> bool:
-        """Check if a note is a duplicate based on deduplication rules."""
-        # Round coordinates
-        lat_rounded = round(lat, DEDUP_LOCATION_PRECISION)
-        lon_rounded = round(lon, DEDUP_LOCATION_PRECISION)
+        """Check if a note is a duplicate based on deduplication rules.
 
+        Location match uses SQLite ROUND on both the stored coordinate and the
+        new one, so the cell is the same 4-decimal grid (half away from zero).
+        Python's round() is not used: it rounds halves to even.
+        """
         with self._get_connection() as conn:
-            # Check for duplicates in the same time bucket
             cursor = conn.execute(
                 """
                 SELECT COUNT(*) as count FROM notes
                 WHERE node_id = ?
                   AND text_normalized = ?
-                  AND ABS(lat - ?) < 0.0001
-                  AND ABS(lon - ?) < 0.0001
+                  AND ROUND(lat, ?) = ROUND(?, ?)
+                  AND ROUND(lon, ?) = ROUND(?, ?)
                   AND CAST(strftime('%s', created_at) / ? AS INTEGER) = ?
             """,
                 (
                     node_id,
                     text_normalized,
-                    lat_rounded,
-                    lon_rounded,
+                    DEDUP_LOCATION_PRECISION,
+                    lat,
+                    DEDUP_LOCATION_PRECISION,
+                    DEDUP_LOCATION_PRECISION,
+                    lon,
+                    DEDUP_LOCATION_PRECISION,
                     DEDUP_TIME_BUCKET_SECONDS,
                     time_bucket,
                 ),
@@ -742,3 +805,23 @@ class Database:
                 )
 
             return adjusted_count
+
+    def adjust_position_timestamps(self, time_offset_seconds: float) -> int:
+        """Shift cached GPS received_at by the same NTP jump as pending notes.
+
+        received_at is a Unix timestamp. A wall-clock step makes every cached
+        fix look ancient until the next POSITION packet unless this moves too.
+        """
+        if abs(time_offset_seconds) < 1.0:
+            return 0
+
+        with self._get_connection() as conn:
+            cursor = conn.execute(
+                """
+                UPDATE position_cache
+                SET received_at = received_at + ?
+            """,
+                (time_offset_seconds,),
+            )
+            conn.commit()
+            return cursor.rowcount

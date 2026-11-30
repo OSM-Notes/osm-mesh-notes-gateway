@@ -43,7 +43,7 @@ SQLite con WAL + `synchronous=FULL`. Tablas: `notes`, `position_cache`, `user_pr
 
 ### 5. OSMWorker (`osm_worker.py`)
 
-POST a OSM Notes, rate limit 3 s, reintentos con `last_error` marcado `intento n/N`.
+POST a OSM Notes, rate limit 3 s. Un fallo de red deja la nota `pending` y se reintenta en el ciclo siguiente. Un rechazo definitivo de la API marca `last_error` con `intento n/N` y, en el intento final, sale de la pasada.
 
 ### 6. NotificationManager (`notifications.py`)
 
@@ -53,7 +53,7 @@ ACKs, anti-spam, split de mensajes largos, Q→Note, notificaciones de fallo.
 
 Orquesta serial + worker 30 s + corrección NTP + broadcast diario opcional.
 
-**Envío inmediato**: tras encolar, intenta `send_note`; si OK, ACK success y `notified_sent=1` (evita doble Q→Note).
+**Envío inmediato**: reclama la fila (`pending` → `sending`) y hace un solo POST. El worker usa el mismo reclamo, así que los dos hilos no crean dos notas. Si OK, ACK success y `notified_sent=1` (evita doble Q→Note). Si el proceso muere a mitad del POST, al arrancar esa fila vuelve a `pending`.
 
 ## Flujo `#osmnote`
 

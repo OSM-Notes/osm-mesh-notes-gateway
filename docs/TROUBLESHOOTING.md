@@ -75,8 +75,9 @@ sudo usermod -a -G dialout $USER
 **Qué hacer (en el dispositivo / uso):**
 
 1. **Esperar una buena fijación antes de enviar**
-   - Deja el T-Echo **al aire libre, con cielo despejado**, 1–2 minutos antes de enviar `#osmnote`.
-   - La primera fijación suele ser muy inexacta; tras 1–2 min suele mejorar mucho.
+   - 30–60 segundos al aire libre alcanzan para un primer fix.
+   - Para confiar en el pin, deja el T-Echo **al aire libre, con cielo despejado**, 1–2 minutos antes de enviar `#osmnote`. La primera fijación suele estar a cientos de metros.
+   - El gateway no mira HDOP ni el número de satélites: acepta la coordenada si no es (0, 0) y la edad del paquete cabe en 120 s.
 
 2. **Comprobar en la app Meshtastic**
    - Conecta el teléfono al T-Echo por Bluetooth y abre la app Meshtastic.
@@ -98,14 +99,14 @@ sudo usermod -a -G dialout $USER
 ### No se reciben mensajes
 
 **Verificar conexión serial:**
+
+El enlace USB es protobuf (`meshtastic-python`), no una consola a 9600 baudios. Abrir el puerto con `screen` deja al servicio sin el dispositivo.
+
 ```bash
-# Verificar dispositivo
 lsusb | grep -i meshtastic
 ls -l /dev/ttyACM* /dev/ttyUSB*
-
-# Probar conexión directa (requiere permisos)
-sudo screen /dev/ttyACM0 9600
-# Presionar Ctrl+A luego K para salir
+cat /var/lib/lora-osmnotes/.env | grep SERIAL_PORT
+sudo journalctl -u lora-osmnotes -f
 ```
 
 **Verificar configuración:**
