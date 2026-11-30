@@ -3,6 +3,7 @@
 import os
 import re
 from pathlib import Path
+from typing import List, Set
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -204,11 +205,11 @@ def test_domain_constant():
     assert i18n.DOMAIN == "lora-osmnotes"
 
 
-def _po_msgids(path: Path) -> set[str]:
+def _po_msgids(path: Path) -> Set[str]:
     """Non-empty msgid values, including continued lines."""
     msgids = set()
     collecting = False
-    chunks: list[str] = []
+    chunks: List[str] = []
 
     def finish():
         if not collecting:

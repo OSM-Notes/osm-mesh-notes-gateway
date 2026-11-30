@@ -4,7 +4,7 @@ import gettext
 import logging
 import os
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, Optional, Set
 
 from .config import DATA_DIR
 
@@ -59,14 +59,14 @@ def _get_translation(locale: str) -> gettext.GNUTranslations:
     return _translation_cache[locale]
 
 
-def available_languages() -> set[str]:
+def available_languages() -> Set[str]:
     """Locale codes that ship a gettext catalog in this checkout.
 
     A new language is a ``locale/<code>/LC_MESSAGES/lora-osmnotes.po`` file.
     The set is read from disk so ``#osmlang`` and the database accept it
     without a second hardcoded list.
     """
-    found: set[str] = set()
+    found: Set[str] = set()
     if LOCALE_DIR.exists():
         for child in LOCALE_DIR.iterdir():
             catalog = child / "LC_MESSAGES" / f"{DOMAIN}.po"
