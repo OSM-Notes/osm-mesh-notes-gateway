@@ -278,6 +278,14 @@ class NotificationManager:
         if not pending:
             return
 
+        if config.DRY_RUN:
+            for note in pending:
+                logger.info(
+                    f"[DRY_RUN] Would send Q→Note to {note['node_id']}: "
+                    f"{note['local_queue_id']} → #{note.get('osm_note_id')}"
+                )
+            return
+
         # Group by node_id for anti-spam
         node_notes: Dict[str, List[Dict]] = defaultdict(list)
         for note in pending:
@@ -320,9 +328,17 @@ class NotificationManager:
                         self._record_notification(node_id)
 
     def process_failed_notifications(self):
-        """Process notifications for notes that failed after max retries."""
+        """Process notifications for notes that exhausted OSM retries."""
         failed = self.db.get_failed_notes_for_notification()
         if not failed:
+            return
+
+        if config.DRY_RUN:
+            for note in failed:
+                logger.info(
+                    f"[DRY_RUN] Would send failure notification to {note['node_id']}: "
+                    f"{note['local_queue_id']}"
+                )
             return
 
         # Group by node_id
@@ -345,9 +361,9 @@ class NotificationManager:
                 + _("⚠️ No envíes datos personales ni emergencias de cualquier tipo.", user_lang)
             )
             if self.serial.send_dm(node_id, error_msg):
-                # Mark as notified
+                # Remember the failure DM without consuming the Q→Note flag.
                 for note in notes:
-                    self.db.mark_notified_sent(note["local_queue_id"])
+                    self.db.mark_notified_failed(note["local_queue_id"])
                 self._record_notification(node_id)
 
     def _send_dm_with_antispam(self, node_id: str, message: str):

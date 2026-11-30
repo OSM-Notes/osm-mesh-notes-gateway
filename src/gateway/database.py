@@ -53,9 +53,15 @@ class Database:
                     osm_note_url TEXT,
                     sent_at TIMESTAMP,
                     last_error TEXT,
-                    notified_sent INTEGER DEFAULT 0
+                    notified_sent INTEGER DEFAULT 0,
+                    notified_failed INTEGER DEFAULT 0
                 )
             """)
+            note_columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(notes)").fetchall()
+            }
+            if "notified_failed" not in note_columns:
+                conn.execute("ALTER TABLE notes ADD COLUMN notified_failed INTEGER DEFAULT 0")
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS position_cache (
                     node_id TEXT PRIMARY KEY,
@@ -282,6 +288,22 @@ class Database:
             )
             conn.commit()
 
+    def mark_notified_failed(self, local_queue_id: str):
+        """Mark that the exhausted-retry failure DM was sent.
+
+        Distinct from notified_sent, which is reserved for the Q→Note DM.
+        """
+        with self._get_connection() as conn:
+            conn.execute(
+                """
+                UPDATE notes
+                SET notified_failed = 1
+                WHERE local_queue_id = ?
+            """,
+                (local_queue_id,),
+            )
+            conn.commit()
+
     def get_node_stats(self, node_id: str, timezone: Optional[str] = None) -> Dict[str, Any]:
         """Get statistics for a node.
 
@@ -484,17 +506,24 @@ class Database:
             return [dict(row) for row in cursor.fetchall()]
 
     def get_failed_notes_for_notification(self) -> List[Dict[str, Any]]:
-        """Get notes that failed after max retries and need error notification."""
+        """Get notes that exhausted OSM retries and still need a failure DM.
+
+        Only the final marker ``(intento N/N)`` qualifies. Earlier retries such as
+        ``(intento 1/3)`` stay pending and must not consume notified_sent.
+        """
+        exhausted = f"(intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES})"
         with self._get_connection() as conn:
-            # Get notes with errors that mention max retries
-            cursor = conn.execute("""
+            cursor = conn.execute(
+                """
                 SELECT * FROM notes
                 WHERE status = 'pending'
                   AND last_error IS NOT NULL
-                  AND last_error LIKE '%intento%/%'
-                  AND notified_sent = 0
+                  AND instr(last_error, ?) > 0
+                  AND notified_failed = 0
                 ORDER BY created_at ASC
-            """)
+            """,
+                (exhausted,),
+            )
             return [dict(row) for row in cursor.fetchall()]
 
     def save_position(

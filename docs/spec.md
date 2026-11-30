@@ -240,6 +240,7 @@ PRAGMAs: `WAL`, `synchronous=FULL`.
 - Endpoint: `POST https://api.openstreetmap.org/api/0.6/notes.json`
 - Reintentos: hasta `OSM_MAX_RETRIES` = 3; delay `OSM_RETRY_DELAY_SECONDS` = 60 s entre fallos en el mismo ciclo
 - `last_error` persiste `… (intento n/N)` para detectar agotamiento y notificar fallos
+- El DM de fallo por reintentos agotados se recuerda con `notified_failed` y no reutiliza `notified_sent`.
 - Tras agotar reintentos en el proceso, no reintentar en bucle inmediato; el marcador en `last_error` evita reintentos inútiles hasta intervención
 
 `DRY_RUN=true`: no envía DMs reales ni llama a OSM (logs + IDs mock).

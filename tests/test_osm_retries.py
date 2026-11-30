@@ -99,6 +99,14 @@ def test_process_pending_retries_on_failure(mock_post, worker, db, monkeypatch):
     assert queue_id in worker.retry_counts
     assert worker.retry_counts[queue_id] == 1
 
+    # A partial retry is not an exhausted-failure notification, and must not
+    # consume the Q→Note flag.
+    first_error = db.get_note_by_queue_id(queue_id)
+    assert f"(intento 1/{OSM_MAX_RETRIES})" in first_error["last_error"]
+    assert f"(intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES})" not in first_error["last_error"]
+    assert first_error["notified_sent"] == 0
+    assert db.get_failed_notes_for_notification() == []
+
     # Second call: succeed
     mock_post.return_value = mock_response_success
 
@@ -106,6 +114,12 @@ def test_process_pending_retries_on_failure(mock_post, worker, db, monkeypatch):
     sent_count = worker.process_pending(limit=10)
     assert sent_count == 1
     assert queue_id not in worker.retry_counts  # Should be removed after success
+
+    sent_note = db.get_note_by_queue_id(queue_id)
+    assert sent_note["status"] == "sent"
+    assert sent_note["notified_sent"] == 0
+    pending = db.get_pending_for_notification()
+    assert [note["local_queue_id"] for note in pending] == [queue_id]
 
 
 @patch("gateway.osm_worker.requests.post")
@@ -137,12 +151,23 @@ def test_process_pending_max_retries_exceeded(mock_post, worker, db):
     note = db.get_note_by_queue_id(queue_id)
     assert note["last_error"] is not None
     assert str(OSM_MAX_RETRIES) in note["last_error"]
-    assert f"intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES}" in note["last_error"]
+    assert f"(intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES})" in note["last_error"]
+    assert note["notified_sent"] == 0
+    assert note["notified_failed"] == 0
+    failed = db.get_failed_notes_for_notification()
+    assert [row["local_queue_id"] for row in failed] == [queue_id]
 
     # Subsequent process_pending must still skip via persisted last_error marker
     sent_count = worker.process_pending(limit=10)
     assert sent_count == 0
     assert mock_post.call_count == 0
+
+    # If the note later becomes sent, Q→Note stays available (notified_sent is 0).
+    db.update_note_sent(queue_id, 999, "https://osm.org/note/999")
+    assert db.get_failed_notes_for_notification() == []
+    pending = db.get_pending_for_notification()
+    assert [row["local_queue_id"] for row in pending] == [queue_id]
+    assert db.get_note_by_queue_id(queue_id)["notified_sent"] == 0
 
 
 @patch("gateway.osm_worker.requests.post")

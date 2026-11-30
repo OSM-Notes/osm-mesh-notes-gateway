@@ -1,5 +1,7 @@
 """Tests for notification system."""
 
+import logging
+import sqlite3
 import sys
 import time
 from unittest.mock import MagicMock, Mock
@@ -9,6 +11,7 @@ import pytest
 # Mock serial module before importing
 sys.modules["serial"] = MagicMock()
 
+from gateway.config import OSM_MAX_RETRIES
 from gateway.database import Database
 from gateway.meshtastic_serial import MeshtasticSerial
 from gateway.notifications import NotificationManager
@@ -138,4 +141,132 @@ def test_dry_run_mode(notifications, serial, monkeypatch):
     notifications.send_ack("node1", "success", local_queue_id="Q-0001")
 
     # In dry run, should not actually send
-    assert True
+    serial.send_dm.assert_not_called()
+
+
+def test_process_failed_notifications_only_after_max_retries(notifications, db, serial):
+    """Failure DM fires only for (intento N/N) and does not set notified_sent."""
+    partial = db.create_note("node1", 1.0, 2.0, "partial", "partial")
+    db.update_note_error(partial, "Error de conexión", retry_count=1)
+
+    legacy = db.create_note("node1", 1.0, 2.0, "legacy", "legacy")
+    db.update_note_error(legacy, "fallo intento/1 sin agotar")
+
+    exhausted = db.create_note("node1", 1.0, 2.0, "exhausted", "exhausted")
+    db.update_note_error(exhausted, "Error de conexión", retry_count=OSM_MAX_RETRIES)
+
+    notifications.process_failed_notifications()
+
+    serial.send_dm.assert_called_once()
+    node_id, message = serial.send_dm.call_args[0]
+    assert node_id == "node1"
+    assert f"(intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES})" in message
+
+    partial_note = db.get_note_by_queue_id(partial)
+    legacy_note = db.get_note_by_queue_id(legacy)
+    exhausted_note = db.get_note_by_queue_id(exhausted)
+    assert partial_note["notified_failed"] == 0
+    assert partial_note["notified_sent"] == 0
+    assert legacy_note["notified_failed"] == 0
+    assert legacy_note["notified_sent"] == 0
+    assert exhausted_note["notified_failed"] == 1
+    assert exhausted_note["notified_sent"] == 0
+
+    serial.send_dm.reset_mock()
+    notifications.process_failed_notifications()
+    serial.send_dm.assert_not_called()
+
+
+def test_q_to_note_still_sent_after_failure_notification(notifications, db, serial):
+    """A later send still emits Q→Note when notified_sent is 0."""
+    notifications.geocoding.reverse_geocode = Mock(return_value=None)
+    queue_id = db.create_note("node1", 1.0, 2.0, "later", "later")
+    db.update_note_error(queue_id, "Error de conexión", retry_count=OSM_MAX_RETRIES)
+
+    notifications.process_failed_notifications()
+    assert db.get_note_by_queue_id(queue_id)["notified_sent"] == 0
+    assert db.get_note_by_queue_id(queue_id)["notified_failed"] == 1
+
+    serial.send_dm.reset_mock()
+    db.update_note_sent(queue_id, 12345, "https://osm.org/note/12345")
+    notifications.process_sent_notifications()
+
+    serial.send_dm.assert_called_once()
+    node_id, message = serial.send_dm.call_args[0]
+    assert node_id == "node1"
+    assert queue_id in message
+    assert "12345" in message
+    note = db.get_note_by_queue_id(queue_id)
+    assert note["notified_sent"] == 1
+    assert note["notified_failed"] == 1
+
+
+def test_dry_run_process_notifications_log_only(notifications, db, serial, monkeypatch, caplog):
+    """DRY_RUN logs Q→Note and failure DMs without calling send_dm."""
+    monkeypatch.setattr("gateway.config.DRY_RUN", True)
+    queue_sent = db.create_note("node1", 1.0, 2.0, "sent", "sent")
+    db.update_note_sent(queue_sent, 12345, "https://osm.org/note/12345")
+    queue_failed = db.create_note("node1", 1.0, 2.0, "fail", "fail")
+    db.update_note_error(queue_failed, "Error de conexión", retry_count=OSM_MAX_RETRIES)
+
+    with caplog.at_level(logging.INFO, logger="gateway.notifications"):
+        notifications.process_sent_notifications()
+        notifications.process_failed_notifications()
+
+    serial.send_dm.assert_not_called()
+    assert "[DRY_RUN] Would send Q→Note" in caplog.text
+    assert queue_sent in caplog.text
+    assert "[DRY_RUN] Would send failure notification" in caplog.text
+    assert queue_failed in caplog.text
+    assert db.get_note_by_queue_id(queue_sent)["notified_sent"] == 0
+    failed = db.get_note_by_queue_id(queue_failed)
+    assert failed["notified_sent"] == 0
+    assert failed["notified_failed"] == 0
+
+
+def test_notified_failed_column_migrated(tmp_path):
+    """Existing databases gain notified_failed without touching notified_sent."""
+    db_path = tmp_path / "legacy.db"
+    marker = f"(intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES})"
+    conn = sqlite3.connect(db_path)
+    conn.execute("""
+        CREATE TABLE notes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            local_queue_id TEXT UNIQUE NOT NULL,
+            node_id TEXT NOT NULL,
+            created_at TIMESTAMP NOT NULL,
+            lat REAL NOT NULL,
+            lon REAL NOT NULL,
+            text_original TEXT NOT NULL,
+            text_normalized TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            osm_note_id INTEGER,
+            osm_note_url TEXT,
+            sent_at TIMESTAMP,
+            last_error TEXT,
+            notified_sent INTEGER DEFAULT 0
+        )
+    """)
+    conn.execute(
+        """
+        INSERT INTO notes (
+            local_queue_id, node_id, created_at, lat, lon,
+            text_original, text_normalized, status, last_error, notified_sent
+        ) VALUES ('Q-0001', 'node1', '2026-01-01 00:00:00', 1.0, 2.0, 't', 't', 'pending', ?, 0)
+        """,
+        (f"Error de conexión {marker}",),
+    )
+    conn.commit()
+    conn.close()
+
+    db = Database(db_path=db_path)
+    failed = db.get_failed_notes_for_notification()
+    assert [note["local_queue_id"] for note in failed] == ["Q-0001"]
+    assert failed[0]["notified_failed"] == 0
+    assert failed[0]["notified_sent"] == 0
+
+    db.mark_notified_failed("Q-0001")
+    assert db.get_failed_notes_for_notification() == []
+    note = db.get_note_by_queue_id("Q-0001")
+    assert note["notified_sent"] == 0
+    assert note["notified_failed"] == 1
