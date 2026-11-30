@@ -227,7 +227,9 @@ Ruta por defecto: `/var/lib/lora-osmnotes/gateway.db` (`DATA_DIR`).
 
 ### 11.1 Tabla `notes`
 
-Campos: `id`, `local_queue_id` (`Q-0001`), `node_id`, `created_at` (UTC), `lat`, `lon`, `text_original`, `text_normalized`, `status` (`pending`|`sent`), `osm_note_id`, `osm_note_url`, `sent_at`, `last_error`, `notified_sent`.
+Campos: `id`, `local_queue_id` (`Q-0001`), `node_id`, `created_at` (UTC), `lat`, `lon`, `text_original`, `text_normalized`, `status` (`pending`|`sent`), `osm_note_id`, `osm_note_url`, `sent_at`, `last_error`, `notified_sent`, `notified_failed`.
+
+`notified_sent` marca el DM de cola a nota. `notified_failed` marca el DM de reintentos agotados. Son independientes.
 
 PRAGMAs: `WAL`, `synchronous=FULL`.
 

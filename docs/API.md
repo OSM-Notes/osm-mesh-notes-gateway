@@ -208,7 +208,8 @@ class Position:
     "osm_note_url": Optional[str],
     "sent_at": Optional[str],
     "last_error": Optional[str],
-    "notified_sent": int  # 0 or 1
+    "notified_sent": int,  # 0 or 1; Q→Note DM already sent
+    "notified_failed": int  # 0 or 1; exhausted-retry DM already sent
 }
 ```
 
