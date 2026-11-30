@@ -65,7 +65,14 @@
     <li>En el canal de la operación, envía una sola frase después del comando:</li>
   </ol>
   <pre class="radio">#osmnote Puente agrietado, solo peatones.</pre>
-  <p>El pin del mapa es el GPS del T-Echo en ese momento, no una dirección que escribas. “Frente a la escuela” ayuda a quien lea la nota; unas coordenadas escritas en el texto no mueven el pin.</p>
+  <p>El pin del mapa es el GPS del T-Echo en ese momento, donde estás parado. Unas coordenadas escritas en el texto no lo mueven.</p>
+  <ul class="clean">
+    <li>Si puedes llegar en unos <strong>10 pasos</strong>, describe lo que ves y envía.</li>
+    <li>Si está más lejos, acércate y envía desde allí.</li>
+    <li>Si no puedes acercarte, escribe la distancia y el lado. <code>#osmnote A 40 pasos al N: derrumbe en la ladera</code>. O <code>#osmnote A la derecha, unos 30 pasos, viniendo hacia el N: poste caído</code>.</li>
+  </ul>
+  <p>Los rumbos son N, NE, E, SE, S, SO, O, NO. «Izquierda» y «derecha» se leen con el sentido en que caminas. «Al N» se entiende solo.</p>
+  <p>Si el puesto recibió un tramo claro de tu camino (unas decenas de metros, a paso de persona, sin un salto), la nota pública añade una línea como <code>Llegó caminando hacia el N (últimos ~80 m).</code> Quien resuelva la nota usa esa línea para saber qué queda a cada lado del camino. Si te quedaste quieto, el GPS se movió de más, el tramo fue un salto o el puesto se reinició, esa línea no sale. El reporte se publica igual.</p>
   <p>Máximo <strong>200 caracteres</strong> de texto (sin contar el comando). Una oración alcanza: qué pasa y qué se ve. Sin nombres, sin teléfonos, sin direcciones de casas, sin datos de menores.</p>
 
   <h2>4. Dónde mirar la respuesta</h2>
@@ -169,7 +176,7 @@ Usa #osmlist para ver detalles.</pre>
     <tbody>
       <tr><td>Qué está dañado o qué falta, en una frase.</td><td>Emergencias médicas, rescate, incendios activos.</td></tr>
       <tr><td>Quién puede pasar (solo peatones, cerrado, transitable con cuidado).</td><td>Nombres, teléfonos, documentos, direcciones de vivienda.</td></tr>
-      <tr><td>Un detalle visible desde donde estás parado, porque el pin es tu GPS.</td><td>Datos de menores o de personas identificables.</td></tr>
+      <tr><td>Un detalle a unos 10 pasos, o la distancia y el lado si está más lejos.</td><td>Datos de menores o de personas identificables.</td></tr>
     </tbody>
   </table>
   <div class="warn">

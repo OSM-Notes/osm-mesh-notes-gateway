@@ -70,7 +70,8 @@ class Database:
                     last_error TEXT,
                     notified_sent INTEGER DEFAULT 0,
                     notified_failed INTEGER DEFAULT 0,
-                    reporter_alias TEXT
+                    reporter_alias TEXT,
+                    approach_text TEXT
                 )
             """)
             note_columns = {
@@ -80,6 +81,8 @@ class Database:
                 conn.execute("ALTER TABLE notes ADD COLUMN notified_failed INTEGER DEFAULT 0")
             if "reporter_alias" not in note_columns:
                 conn.execute("ALTER TABLE notes ADD COLUMN reporter_alias TEXT")
+            if "approach_text" not in note_columns:
+                conn.execute("ALTER TABLE notes ADD COLUMN approach_text TEXT")
             # Rows that already burned the permanent retry budget were left pending.
             exhausted = f"(intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES})"
             conn.execute(
@@ -181,6 +184,7 @@ class Database:
         text_original: str,
         text_normalized: str,
         reporter_alias: Optional[str] = None,
+        approach_text: Optional[str] = None,
     ) -> Optional[str]:
         """
         Create a new note in the database.
@@ -192,6 +196,7 @@ class Database:
             text_original: Original message text
             text_normalized: Normalized text for deduplication
             reporter_alias: Team label copied onto this note, if the node set one
+            approach_text: Arrival sentence snapshotted in the node's language, if the trail was a clear walk
 
         Returns:
             local_queue_id (e.g., "Q-0001") if successful, None on error
@@ -211,8 +216,9 @@ class Database:
                     """
                     INSERT INTO notes (
                         local_queue_id, node_id, created_at, lat, lon,
-                        text_original, text_normalized, status, reporter_alias
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+                        text_original, text_normalized, status, reporter_alias,
+                        approach_text
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
                 """,
                     (
                         local_queue_id,
@@ -223,6 +229,7 @@ class Database:
                         text_original,
                         text_normalized,
                         reporter_alias,
+                        approach_text,
                     ),
                 )
                 conn.commit()
@@ -238,8 +245,9 @@ class Database:
                     """
                     INSERT INTO notes (
                         local_queue_id, node_id, created_at, lat, lon,
-                        text_original, text_normalized, status, reporter_alias
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+                        text_original, text_normalized, status, reporter_alias,
+                        approach_text
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
                 """,
                     (
                         local_queue_id,
@@ -250,6 +258,7 @@ class Database:
                         text_original,
                         text_normalized,
                         reporter_alias,
+                        approach_text,
                     ),
                 )
                 conn.commit()

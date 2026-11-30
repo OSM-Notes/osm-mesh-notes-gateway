@@ -522,3 +522,18 @@ msgstr "✅ Team name: {alias}\nThat name will be added to OpenStreetMap notes. 
 msgid "\nEquipo: {alias}"
 msgstr "\nTeam: {alias}"
 
+msgid "• Si está a más de ~10 pasos, acércate o escribe distancia y lado (al N, 40 pasos).\n"
+msgstr "• Farther than about 10 steps: walk closer, or write the distance and the side (to the N, 40 steps).\n"
+
+msgid "El pin es tu GPS. A unos 10 pasos basta con describir.\n"
+msgstr "The pin is your GPS. Within about 10 steps, just describe it.\n"
+
+msgid "Más lejos: acércate, o escribe distancia y lado (a 40 pasos al N, o a la derecha viniendo hacia el N).\n"
+msgstr "Farther away: walk closer, or write the distance and the side (40 steps to the N, or on the right while heading N).\n"
+
+msgid "Si el camino reciente es claro, la nota añade hacia dónde llegaste.\n"
+msgstr "When your recent path is clear, the note adds the direction you arrived from.\n"
+
+msgid "Llegó caminando hacia el {cardinal} (últimos ~{meters} m)."
+msgstr "Arrived on foot toward {cardinal} (last ~{meters} m)."
+

@@ -34,7 +34,7 @@ Comunicación real vía `meshtastic.serial_interface` + pubsub:
 
 ### 2. PositionCache (`position_cache.py`)
 
-Cache en memoria + tabla `position_cache` (última posición por nodo). La edad (`get_age`) usa `received_at` del último POSITION. No debe refrescarse al reutilizar coordenadas en un texto. El rastro de 6 h para el mapa es otra lista, solo en memoria: no se escribe en SQLite y desaparece al reiniciar.
+Cache en memoria + tabla `position_cache` (última posición por nodo). La edad (`get_age`) usa `received_at` del último POSITION. No debe refrescarse al reutilizar coordenadas en un texto. El rastro de 6 h para el mapa es otra lista, solo en memoria: no se escribe en SQLite y desaparece al reiniciar. De ese rastro sale, cuando el tramo es un acercamiento a pie claro, la frase de llegada que se guarda en `notes.approach_text`. El pin de la nota no se desplaza.
 
 ### 3. CommandProcessor (`commands.py`)
 
@@ -42,7 +42,7 @@ Hashtags, GPS, dedupe, rate limit, i18n. Ver lista completa en `spec.md` §9.
 
 ### 4. Database (`database.py`)
 
-SQLite con WAL + `synchronous=FULL`. Tablas: `notes` (con `reporter_alias` copiado al crear), `position_cache`, `user_preferences` (idioma y alias), `system_state`. El tablero HTTP lee esas tablas y el rastro en memoria. Si hay un archivo PMTiles de OpenMapTiles, lo sirve en `/maps/area.pmtiles`.
+SQLite con WAL + `synchronous=FULL`. Tablas: `notes` (con `reporter_alias` y `approach_text` copiados al crear), `position_cache`, `user_preferences` (idioma y alias), `system_state`. El tablero HTTP lee esas tablas y el rastro en memoria, y muestra la frase de llegada junto al texto. Si hay un archivo PMTiles de OpenMapTiles, lo sirve en `/maps/area.pmtiles`.
 
 ### 5. OSMWorker (`osm_worker.py`)
 

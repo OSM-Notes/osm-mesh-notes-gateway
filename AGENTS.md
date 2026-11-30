@@ -20,6 +20,7 @@ Short contract for AI/human maintainers. **Do not duplicate** product rules here
 - Gateway Meshtastic role: `CLIENT_MUTE`. Field nodes: `CLIENT`.
 - Default LoRa region: `ANZ` (Colombia and some others). Not “all LATAM”; not US default. Override with `LORA_REGION`.
 - Transport: real Meshtastic protobuf via `meshtastic-python`. Not line-oriented text / 9600 console protocol.
+- Arrival line: in-memory trail only, eight cardinals, pin stays on the reporter. No phone compass, no `ground_track`, no lat/lon offset. A short, slow, fast, or jumped segment leaves the line off and does not reject the note. The line is not part of dedup.
 
 ## Module map
 
@@ -30,7 +31,7 @@ Short contract for AI/human maintainers. **Do not duplicate** product rules here
 | `osm_worker.py` | OSM Notes POST, rate limit, retry classification |
 | `notifications.py` | DMs, split long messages, Q→Note, failure DMs, anti-spam |
 | `meshtastic_serial.py` | USB serial, pubsub, `CLIENT_MUTE` / region, position packets |
-| `position_cache.py` | In-memory + DB GPS age |
+| `position_cache.py` | In-memory + DB GPS age, arrival bearing from the trail |
 | `main.py` | Orchestration, immediate send, worker loop, NTP correction |
 | `dashboard.py` | Read-only LAN HTML snapshot of the queue |
 

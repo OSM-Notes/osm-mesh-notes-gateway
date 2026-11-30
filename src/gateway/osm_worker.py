@@ -40,6 +40,7 @@ class OSMWorker:
         text: str,
         locale: Optional[str] = None,
         reporter_alias: Optional[str] = None,
+        approach_text: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
         """
         Send note to OSM Notes API with rate limiting.
@@ -65,7 +66,7 @@ class OSMWorker:
             {'id': 12345, 'url': 'https://www.openstreetmap.org/note/12345'}
         """
         note, _error, _transient = self.post_outcome(
-            lat, lon, text, locale, reporter_alias=reporter_alias
+            lat, lon, text, locale, reporter_alias=reporter_alias, approach_text=approach_text
         )
         return note
 
@@ -76,13 +77,43 @@ class OSMWorker:
         text: str,
         locale: Optional[str] = None,
         reporter_alias: Optional[str] = None,
+        approach_text: Optional[str] = None,
     ) -> Tuple[Optional[Dict[str, Any]], Optional[str], bool]:
         """POST one note. The rate limit and error fields stay consistent across threads.
 
         Returns ``(note, error_detail, transient)``. ``note`` is set only on success.
         """
         with self._send_lock:
-            return self._post_note(lat, lon, text, locale, reporter_alias=reporter_alias)
+            return self._post_note(
+                lat,
+                lon,
+                text,
+                locale,
+                reporter_alias=reporter_alias,
+                approach_text=approach_text,
+            )
+
+    def _public_text(
+        self,
+        text: str,
+        locale: Optional[str],
+        reporter_alias: Optional[str],
+        approach_text: Optional[str],
+    ) -> str:
+        """User text, then the arrival line, then attribution and the team label."""
+        if locale is None:
+            locale = "es"
+        note_text = text
+        line = (approach_text or "").strip()
+        if line:
+            note_text = f"{note_text}\n\n{line}"
+        note_text += _(
+            "\n\n---\nCreado mediante OSM Mesh Notes Gateway (LoRa mesh → OSM Notes)", locale
+        )
+        alias = (reporter_alias or "").strip()
+        if re.fullmatch(rf"(?=.*[A-Za-z0-9])[A-Za-z0-9_-]{{1,{REPORTER_ALIAS_MAX_LEN}}}", alias):
+            note_text += _("\nEquipo: {alias}", locale).format(alias=alias)
+        return note_text
 
     def _post_note(
         self,
@@ -91,9 +122,11 @@ class OSMWorker:
         text: str,
         locale: Optional[str] = None,
         reporter_alias: Optional[str] = None,
+        approach_text: Optional[str] = None,
     ) -> Tuple[Optional[Dict[str, Any]], Optional[str], bool]:
+        note_text = self._public_text(text, locale, reporter_alias, approach_text)
         if config.DRY_RUN:
-            logger.info(f"[DRY_RUN] Would send note: ({lat}, {lon}) - {text[:50]}...")
+            logger.info(f"[DRY_RUN] Would send note: ({lat}, {lon}) - {note_text[:50]}...")
             # Return mock data for testing
             return (
                 {
@@ -113,19 +146,6 @@ class OSMWorker:
             time.sleep(sleep_time)
 
         try:
-            # Add project attribution to note text (translated to user's language)
-            if locale is None:
-                locale = "es"  # Default to Spanish
-            attribution = _(
-                "\n\n---\nCreado mediante OSM Mesh Notes Gateway (LoRa mesh → OSM Notes)", locale
-            )
-            note_text = text + attribution
-            alias = (reporter_alias or "").strip()
-            if re.fullmatch(
-                rf"(?=.*[A-Za-z0-9])[A-Za-z0-9_-]{{1,{REPORTER_ALIAS_MAX_LEN}}}", alias
-            ):
-                note_text += _("\nEquipo: {alias}", locale).format(alias=alias)
-
             # Prepare request
             payload = {
                 "lat": lat,
@@ -286,6 +306,7 @@ class OSMWorker:
                         text=note["text_normalized"],
                         locale=user_locale,
                         reporter_alias=note.get("reporter_alias"),
+                        approach_text=note.get("approach_text"),
                     )
                     if result:
                         self.db.update_note_sent(

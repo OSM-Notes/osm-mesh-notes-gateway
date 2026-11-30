@@ -75,6 +75,15 @@ def basemap_kind(pmtiles_path: Optional[Path] = None) -> str:
     return "openfreemap"
 
 
+def _note_text(note: dict) -> str:
+    """Reporter text plus the arrival line, when the trail produced one."""
+    text = note.get("text_original") or ""
+    approach = (note.get("approach_text") or "").strip()
+    if approach:
+        return f"{text}\n\n{approach}"
+    return text
+
+
 def live_state(db: Database, position_cache, internet_ok: bool, basemap: str) -> dict:
     """JSON body for the map and the table. Values are plain data, not HTML."""
     stats = db.get_gateway_status_stats()
@@ -88,7 +97,7 @@ def live_state(db: Database, position_cache, internet_ok: bool, basemap: str) ->
                 "status": note.get("status") or "",
                 "node_id": note.get("node_id") or "",
                 "alias": note.get("reporter_alias") or "",
-                "text": note.get("text_original") or "",
+                "text": _note_text(note),
                 "lat": note.get("lat"),
                 "lon": note.get("lon"),
                 "url": note.get("osm_note_url") or "",

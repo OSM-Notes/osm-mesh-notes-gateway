@@ -86,6 +86,16 @@ POSITION_TRAIL_SECONDS = 6 * 60 * 60
 POSITION_JUMP_MIN_METERS = 500.0
 POSITION_JUMP_MAX_SECONDS = 120.0
 
+# Arrival bearing from the in-memory trail. The note pin stays on the reporter.
+# A shorter chord is GPS noise. A longer one is the whole hike, not the arrival.
+TRAVEL_MIN_METERS = 30.0
+TRAVEL_MAX_METERS = 200.0
+# Fixes inside this radius of the pin are standing still and do not set a heading.
+TRAVEL_CLUSTER_METERS = 15.0
+# Net speed of that chord. Slower is drift. Faster is not a walk up to the pin.
+TRAVEL_MIN_SPEED_MPS = 0.4
+TRAVEL_MAX_SPEED_MPS = 3.0
+
 # Optional public label copied onto the OSM note. Not an OSM account name.
 REPORTER_ALIAS_MAX_LEN = 16
 

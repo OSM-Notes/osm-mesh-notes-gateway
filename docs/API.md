@@ -30,9 +30,10 @@ Gestión de base de datos SQLite.
 
 #### Métodos Principales
 
-**`create_note(node_id, lat, lon, text_original, text_normalized, reporter_alias=None)`**
+**`create_note(node_id, lat, lon, text_original, text_normalized, reporter_alias=None, approach_text=None)`**
 - Crea nueva nota con status 'pending'
 - `reporter_alias` es la copia del `#osmuser` en ese momento
+- `approach_text` es la frase de llegada (rumbo y metros) si el rastro era un tramo a pie claro. Vacío si no. No entra en la deduplicación
 - Retorna: `local_queue_id` (str) o None
 
 **`get_pending_notes(limit=100)`**
@@ -110,8 +111,9 @@ Worker para envío a OSM Notes API.
 
 #### Métodos Principales
 
-**`send_note(lat, lon, text, locale=None)`**
+**`send_note(lat, lon, text, locale=None, reporter_alias=None, approach_text=None)`**
 - Envía nota a OSM API con rate limiting
+- El cuerpo es el texto, luego `approach_text` si vino, luego la atribución y `Equipo:` si el alias es válido
 - Retorna: `{'id': note_id, 'url': note_url}` o None
 
 **`process_pending(limit=10)`**

@@ -58,7 +58,7 @@ Viga principal agrietada. Tránsito peligroso.
 #osmnote Nueva construcción en zona protegida. Sin permisos visibles.
 ```
 
-El pin de la nota es el GPS del T-Echo. Un par de coordenadas escrito en el texto no mueve el pin.
+El pin de la nota es el GPS del T-Echo. Un par de coordenadas escrito en el texto no mueve el pin. A unos 10 pasos, la frase basta. Más lejos, acércate o escribe la distancia y el lado: `#osmnote A 40 pasos al N: nueva construcción`. Si el camino reciente es claro, la nota añade hacia dónde llegaste.
 
 **Resultado**: Historial de cambios documentado en OSM con timestamps precisos.
 

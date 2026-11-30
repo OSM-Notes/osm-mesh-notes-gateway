@@ -57,6 +57,7 @@ Prioridades:
 - Responde por **DM** (ACK, rechazo, comandos informativos)
 - Reverse geocoding opcional (Nominatim) en ACKs de éxito
 - Atribución del proyecto en el texto de la nota OSM
+- Si el rastro reciente es un tramo a pie claro, añade a la nota hacia dónde llegó quien reporta. El pin sigue siendo el GPS de esa persona
 
 ### 4.2 Qué no hace
 - No es sistema de emergencias
@@ -150,6 +151,25 @@ Si `device_uptime` < `DEVICE_UPTIME_RECENT` (120 s) y no hay GPS usable (no hay 
 
 `GPS_VALIDATION_DISABLED=true` desactiva checks (solo depuración; puede usar posición por defecto de Bogotá). No usar en producción.
 
+### 7.7 Rumbo de llegada
+
+El pin no se mueve. No se usa la brújula del teléfono ni el `ground_track` del GPS. La distancia a ojo no se exige: si falta, la nota se publica igual.
+
+Al crear la nota se mira el rastro en memoria de ese nodo. Hay rumbo solo si el último punto cae a menos de `TRAVEL_CLUSTER_METERS` (15 m) del pin y el tramo hasta el punto anterior que ya está a `TRAVEL_MIN_METERS` (30 m) cumple todo esto:
+
+- La cuerda no pasa de `TRAVEL_MAX_METERS` (200 m). Más lejos es el paseo entero, no la llegada.
+- La velocidad de esa cuerda está entre `TRAVEL_MIN_SPEED_MPS` (0,4 m/s) y `TRAVEL_MAX_SPEED_MPS` (3 m/s). Por debajo es deriva del GPS. Por encima no es un acercamiento a pie.
+- El tiempo se cuenta hasta entrar en el grupo de puntos quietos (radio 15 m). Quedarse parado a escribir no alarga el tramo ni lo anula.
+- Ningún punto del tramo está marcado como salto (`POSITION_JUMP_MIN_METERS` / `POSITION_JUMP_MAX_SECONDS`).
+
+Ocho rumbos, centros cada 45°: N, NE, E, SE, S, SO, O, NO. En inglés: SW, W, NW. La distancia se redondea a 10 m, con las mitades alejándose de cero. La frase queda en `approach_text`, en el idioma del nodo en ese momento, y el POST la inserta antes de la atribución. Un cambio de idioma posterior no la reescribe.
+
+Si el tramo no cumple, `approach_text` queda vacío. No hay rechazo.
+
+La frase no entra en la deduplicación. Dos envíos del mismo texto, en el mismo sitio y en la misma ventana de 120 s, siguen siendo un duplicado aunque el rumbo hubiera cambiado.
+
+En campo, unos 10 pasos (unos 8 m) bastan para que el pin cubra lo que se ve. Más lejos, quien reporta se acerca o escribe en el texto la distancia y el lado. «Izquierda» y «derecha» solo se entienden junto con el sentido de la marcha. Esa costumbre está en `docs/FIELD_CARD.md`, `docs/manuals/terreno.html` y `#osmhelp`. El gateway publica la nota igual.
+
 ---
 
 ## 8. Deduplicación
@@ -216,7 +236,7 @@ Los textos exactos viven en `commands.py` + gettext (`locale/`). Decisiones de p
 - En ACKs de éxito/cola/duplicado, el aviso se muestra cada 5 notas del nodo (`total % 5 == 0`), no en todos los mensajes, para ahorrar bytes LoRa.
 - GPS viejo: mensaje indica **>2 min** (alineado con `POS_MAX=120`).
 - ACK de éxito puede incluir línea `📍 Ubicación: …` vía Nominatim si hay red.
-- Notas OSM incluyen atribución del proyecto al final del texto. Si la nota tiene `reporter_alias`, el POST añade una línea `Equipo: …` después. El alias se valida otra vez al enviar; un valor que no cumple el formato no se escribe.
+- Notas OSM incluyen atribución del proyecto al final del texto. Si hay `approach_text`, el POST lo inserta antes de esa atribución. Si la nota tiene `reporter_alias`, el POST añade una línea `Equipo: …` después. El alias se valida otra vez al enviar; un valor que no cumple el formato no se escribe.
 - Mensajes largos se parten en varias DMs (`notifications.split_long_message`).
 
 ### 10.1 Flujos `#osmnote`
@@ -247,7 +267,7 @@ Ruta por defecto: `/var/lib/lora-osmnotes/gateway.db` (`DATA_DIR`).
 
 ### 11.1 Tabla `notes`
 
-Campos: `id`, `local_queue_id` (`Q-0001`), `node_id`, `created_at` (UTC), `lat`, `lon`, `text_original`, `text_normalized`, `status` (`pending`|`sending`|`sent`|`failed`), `osm_note_id`, `osm_note_url`, `sent_at`, `last_error`, `notified_sent`, `notified_failed`, `reporter_alias` (copia del alias al crear la nota; vacío si no había).
+Campos: `id`, `local_queue_id` (`Q-0001`), `node_id`, `created_at` (UTC), `lat`, `lon`, `text_original`, `text_normalized`, `status` (`pending`|`sending`|`sent`|`failed`), `osm_note_id`, `osm_note_url`, `sent_at`, `last_error`, `notified_sent`, `notified_failed`, `reporter_alias` (copia del alias al crear la nota; vacío si no había), `approach_text` (frase de llegada, vacía si el tramo no era claro; no entra en la deduplicación).
 
 `sending` es el reclamo atómico de un POST en curso. El envío inmediato y el worker solo envían si ese UPDATE cambia una fila. Al arrancar el proceso, las filas que quedaron en `sending` vuelven a `pending`.
 
@@ -257,7 +277,7 @@ PRAGMAs: `WAL`, `synchronous=FULL`.
 
 ### 11.2 Otras tablas
 
-- `position_cache`: última posición GPS por nodo. El rastro de las últimas `POSITION_TRAIL_SECONDS` (6 h) vive solo en memoria del proceso, para el mapa. No se escribe en la SD y se pierde al reiniciar. Un desplazamiento de al menos `POSITION_JUMP_MIN_METERS` (500 m) en como máximo `POSITION_JUMP_MAX_SECONDS` (120 s) se marca como salto en ese rastro. No rechaza la nota.
+- `position_cache`: última posición GPS por nodo. El rastro de las últimas `POSITION_TRAIL_SECONDS` (6 h) vive solo en memoria del proceso, para el mapa y para el rumbo de llegada (§7.7). No se escribe en la SD y se pierde al reiniciar. Un desplazamiento de al menos `POSITION_JUMP_MIN_METERS` (500 m) en como máximo `POSITION_JUMP_MAX_SECONDS` (120 s) se marca como salto en ese rastro. No rechaza la nota. Un reinicio borra el rastro: las notas nuevas no llevan rumbo hasta que vuelvan a llegar posiciones.
 - `user_preferences`: idioma y alias opcional por `node_id`
 - `system_state`: broadcast diario, reloj de pared de arranque (`startup_timestamp`)
 
@@ -350,6 +370,11 @@ Cambios relevantes respecto al MVP inicial:
 | `POSITION_TRAIL_SECONDS` | 21600 (6 h, solo memoria) |
 | `POSITION_JUMP_MIN_METERS` | 500 |
 | `POSITION_JUMP_MAX_SECONDS` | 120 |
+| `TRAVEL_MIN_METERS` | 30 |
+| `TRAVEL_MAX_METERS` | 200 |
+| `TRAVEL_CLUSTER_METERS` | 15 |
+| `TRAVEL_MIN_SPEED_MPS` | 0.4 |
+| `TRAVEL_MAX_SPEED_MPS` | 3 |
 | `REPORTER_ALIAS_MAX_LEN` | 16 |
 | `SERIAL_PROBE_INTERVAL` | 60 (0 la apaga) |
 | `SERIAL_PROBE_TIMEOUT` | 10 |

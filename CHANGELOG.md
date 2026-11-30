@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Arrival line on the OSM note when the in-memory track is a clear walk up to the pin (`approach_text`: eight cardinals and distance rounded to 10 m). The pin stays on the reporter. A short, drifted, fast, or jumped segment omits the line and still publishes the note. Field instructions: within about 10 steps just describe; otherwise walk closer or write distance and side.
 - `#osmuser` sets an optional 16-character team label. It is snapshotted onto each new note and appended after the project attribution. It is not an OSM account name. The reply warns that the label is published.
 - Dashboard map: notes, a 6-hour in-memory position track (not written to SQLite), and a local OpenMapTiles PMTiles archive when `MAP_PMTILES_PATH` exists. OpenFreeMap is the browser fallback. Admin steps are in `docs/manuals/admin.html`.
 - `AGENTS.md` — short maintainer/agent contract (closed decisions, module map, verification).

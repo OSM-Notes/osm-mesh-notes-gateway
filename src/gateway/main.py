@@ -220,6 +220,7 @@ class Gateway:
                     text=note["text_normalized"],
                     locale=user_locale,
                     reporter_alias=note.get("reporter_alias"),
+                    approach_text=note.get("approach_text"),
                 )
 
                 if result:

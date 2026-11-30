@@ -432,6 +432,8 @@ El sistema valida la posición GPS antes de crear notas:
 
 La edad del GPS se mide desde el último paquete de **posición**, no se reinicia al recibir un texto.
 
+El pin de la nota es ese GPS. Si lo que se ve está a unos 10 pasos, el texto basta. Si está más lejos, hay que acercarse o escribir la distancia y el lado (`a 40 pasos al N`, `a la derecha, viniendo hacia el N`). Cuando el rastro reciente es un tramo a pie claro, la nota pública añade `Llegó caminando hacia el N (últimos ~80 m).` Un tramo corto, un salto o un reinicio del puesto dejan esa línea fuera, y la nota se publica igual.
+
 ### Deduplicación
 
 El sistema evita crear notas duplicadas si coinciden:

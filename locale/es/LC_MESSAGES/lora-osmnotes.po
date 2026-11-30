@@ -522,3 +522,18 @@ msgstr "✅ Equipo: {alias}\nEse nombre se añadirá a las notas de OpenStreetMa
 msgid "\nEquipo: {alias}"
 msgstr "\nEquipo: {alias}"
 
+msgid "• Si está a más de ~10 pasos, acércate o escribe distancia y lado (al N, 40 pasos).\n"
+msgstr "• Si está a más de ~10 pasos, acércate o escribe distancia y lado (al N, 40 pasos).\n"
+
+msgid "El pin es tu GPS. A unos 10 pasos basta con describir.\n"
+msgstr "El pin es tu GPS. A unos 10 pasos basta con describir.\n"
+
+msgid "Más lejos: acércate, o escribe distancia y lado (a 40 pasos al N, o a la derecha viniendo hacia el N).\n"
+msgstr "Más lejos: acércate, o escribe distancia y lado (a 40 pasos al N, o a la derecha viniendo hacia el N).\n"
+
+msgid "Si el camino reciente es claro, la nota añade hacia dónde llegaste.\n"
+msgstr "Si el camino reciente es claro, la nota añade hacia dónde llegaste.\n"
+
+msgid "Llegó caminando hacia el {cardinal} (últimos ~{meters} m)."
+msgstr "Llegó caminando hacia el {cardinal} (últimos ~{meters} m)."
+

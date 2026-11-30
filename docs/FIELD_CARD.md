@@ -18,6 +18,14 @@
 
 Ejemplo: `#osmnote Puente agrietado, solo peatones.`
 
+El pin es donde estás parado.
+
+- A unos **10 pasos**: describe y envía.
+- Más lejos: acércate y envía desde allí.
+- Si no puedes acercarte, escribe distancia y lado: `#osmnote A 40 pasos al N: derrumbe` o `#osmnote A la derecha, unos 30 pasos, viniendo hacia el N: poste caído`.
+
+N, NE, E, SE, S, SO, O, NO. «Izquierda» y «derecha» solo junto con el sentido en que caminas. Si el puesto vio un tramo claro, la nota añade `Llegó caminando hacia el N (últimos ~80 m).` Si no, el reporte sale igual.
+
 Atajos (el resto del mensaje se conserva): `derrumbe`, `via cerrada`, `puente danado`, `inundacion`, `escombros`, `punto de agua`.
 
 Si una nota quedó fallida: `#osmretry` o `#osmretry Q-0001`.
@@ -68,6 +76,14 @@ Las notas en OpenStreetMap son **públicas**. El canal de radio puede ser escuch
 ```
 
 **Tip:** Quick Chat → add `#osmnote` → turn off “Instantly send”.
+
+The pin is where you are standing.
+
+- Within about **10 steps**: describe it and send.
+- Farther: walk closer, then send.
+- If you cannot get closer, write the distance and the side: `#osmnote 40 steps to the N: landslide` or `#osmnote On the right, about 30 steps, heading N: fallen pole`.
+
+N, NE, E, SE, S, SW, W, NW. “Left” and “right” need the direction you were walking. When the gateway saw a clear stretch, the note adds `Arrived on foot toward N (last ~80 m).` Otherwise the report is published the same way.
 
 Shortcuts: `landslide`, `road closed`, `damaged bridge`, `flood`, `debris`, `water point`. Failed note: `#osmretry`.
 

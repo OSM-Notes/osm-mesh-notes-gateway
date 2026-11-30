@@ -19,12 +19,23 @@ from .config import (
 from .database import Database
 from .geocoding import GeocodingService
 from .i18n import _, available_languages
-from .position_cache import PositionCache
+from .position_cache import PositionCache, TravelApproach
 from .rate_limiter import RateLimiter
 
 logger = logging.getLogger(__name__)
 
 _ALIAS_RE = re.compile(rf"^(?=.*[A-Za-z0-9])[A-Za-z0-9_-]{{1,{REPORTER_ALIAS_MAX_LEN}}}$")
+
+
+def format_travel_approach(approach: TravelApproach, locale: Optional[str] = None) -> str:
+    """Arrival sentence in the node's language. English uses N/SW/W/NW labels."""
+    label = approach.cardinal
+    lang = (locale or "es").split(".")[0].split("_")[0]
+    if lang != "en":
+        label = {"SW": "SO", "W": "O", "NW": "NO"}.get(approach.cardinal, approach.cardinal)
+    return _("Llegó caminando hacia el {cardinal} (últimos ~{meters} m).", locale).format(
+        cardinal=label, meters=approach.distance_m
+    )
 
 
 def _invalid_alias(locale: Optional[str]) -> str:
@@ -144,6 +155,10 @@ def MSG_HELP(locale: Optional[str] = None):
             "• Atajos: derrumbe, via cerrada, puente danado, inundacion, escombros, punto de agua\n",
             locale,
         )
+        + _(
+            "• Si está a más de ~10 pasos, acércate o escribe distancia y lado (al N, 40 pasos).\n",
+            locale,
+        )
         + _("• #osmstatus - Ver estado del gateway\n", locale)
         + _("• #osmretry [Q-id] - Reintentar notas fallidas\n", locale)
         + _("• #osmcount - Ver conteo de notas\n", locale)
@@ -174,6 +189,16 @@ def MSG_MORE_HELP(locale: Optional[str] = None):
         + _("Crea una nota en OpenStreetMap con tu ubicación GPS.\n", locale)
         + _("El mensaje debe tener máximo 200 caracteres.\n", locale)
         + _("Requiere GPS activo y posición reciente (<2 min).\n", locale)
+        + _("El pin es tu GPS. A unos 10 pasos basta con describir.\n", locale)
+        + _(
+            "Más lejos: acércate, o escribe distancia y lado "
+            "(a 40 pasos al N, o a la derecha viniendo hacia el N).\n",
+            locale,
+        )
+        + _(
+            "Si el camino reciente es claro, la nota añade hacia dónde llegaste.\n",
+            locale,
+        )
         + _(
             "Atajo: #osmnote derrumbe [detalle] escribe una frase fija y conserva el resto.\n",
             locale,
@@ -939,6 +964,11 @@ class CommandProcessor:
         if is_approximate:
             text_normalized = f"[posición aproximada] {text_normalized}"
 
+        # The arrival line is derived from the trail. It is not part of the
+        # user's text, so a later retry still matches the same report.
+        approach = self.position_cache.travel_approach(node_id, position.lat, position.lon)
+        approach_text = format_travel_approach(approach, locale) if approach else None
+
         # Check for duplicates
         recv_time = timestamp or time.time()
         time_bucket = int(recv_time / DEDUP_TIME_BUCKET_SECONDS)
@@ -962,6 +992,7 @@ class CommandProcessor:
         logger.info(
             f"Creating OSM note for {node_id}: lat={position.lat}, lon={position.lon}, "
             f"position_source={position_source}, pos_age_sec={pos_age_s}, approximate={is_approximate}"
+            + (f", approach={approach_text}" if approach_text else "")
         )
 
         # Create note
@@ -972,6 +1003,7 @@ class CommandProcessor:
             text_original=text,
             text_normalized=text_normalized,
             reporter_alias=self.db.get_reporter_alias(node_id),
+            approach_text=approach_text,
         )
 
         if not local_queue_id:

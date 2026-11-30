@@ -17,6 +17,11 @@ from .config import (
     POSITION_JUMP_MAX_SECONDS,
     POSITION_JUMP_MIN_METERS,
     POSITION_TRAIL_SECONDS,
+    TRAVEL_CLUSTER_METERS,
+    TRAVEL_MAX_METERS,
+    TRAVEL_MAX_SPEED_MPS,
+    TRAVEL_MIN_METERS,
+    TRAVEL_MIN_SPEED_MPS,
 )
 from .database import Database
 
@@ -94,6 +99,42 @@ class TrailPoint:
     received_at: float
     precision_m: Optional[float]
     jump: bool
+
+
+@dataclass(frozen=True)
+class TravelApproach:
+    """How the reporter arrived at the note pin.
+
+    ``cardinal`` is one of N, NE, E, SE, S, SW, W, NW. ``distance_m`` is the
+    net chord rounded to 10 m, halves away from zero.
+    """
+
+    cardinal: str
+    distance_m: int
+
+
+_CARDINALS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+
+
+def bearing_deg(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Initial bearing in degrees, 0 = north, clockwise."""
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    dlambda = math.radians(lon2 - lon1)
+    y = math.sin(dlambda) * math.cos(phi2)
+    x = math.cos(phi1) * math.sin(phi2) - math.sin(phi1) * math.cos(phi2) * math.cos(dlambda)
+    return math.degrees(math.atan2(y, x)) % 360.0
+
+
+def cardinal_from_bearing(degrees: float) -> str:
+    """Eight bins of 45°, centered on the cardinals."""
+    index = int(math.floor((degrees % 360.0) / 45.0 + 0.5)) % 8
+    return _CARDINALS[index]
+
+
+def _round_tens(meters: float) -> int:
+    """Nearest 10 m. Halves move away from zero."""
+    return int(math.floor(meters / 10.0 + 0.5)) * 10
 
 
 def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -290,3 +331,50 @@ class PositionCache:
             for node_id in stale:
                 del self._trail[node_id]
         return snapshot
+
+    def travel_approach(self, node_id: str, lat: float, lon: float) -> Optional[TravelApproach]:
+        """Arrival direction when the recent trail is a walk up to this pin.
+
+        The chord runs from the nearest earlier fix that is at least
+        ``TRAVEL_MIN_METERS`` away to ``(lat, lon)``. Standing still at the pin
+        is ignored: time stops when the track enters ``TRAVEL_CLUSTER_METERS``.
+        A jump, a gap longer than ``TRAVEL_MAX_METERS``, or a speed outside
+        the walk range yields ``None``. The caller still publishes the note.
+        """
+        with self._trail_lock:
+            raw = self._trail.get(node_id)
+            if not raw or len(raw) < 2:
+                return None
+            points = list(raw)
+
+        current = points[-1]
+        if current.jump:
+            return None
+        if haversine_m(current.lat, current.lon, lat, lon) > TRAVEL_CLUSTER_METERS:
+            return None
+
+        for index in range(len(points) - 2, -1, -1):
+            point = points[index]
+            if point.jump or any(later.jump for later in points[index + 1 :]):
+                break
+            distance = haversine_m(point.lat, point.lon, lat, lon)
+            if distance < TRAVEL_MIN_METERS:
+                continue
+            if distance > TRAVEL_MAX_METERS:
+                return None
+            entered = points[-1]
+            for later in points[index + 1 :]:
+                if haversine_m(later.lat, later.lon, lat, lon) <= TRAVEL_CLUSTER_METERS:
+                    entered = later
+                    break
+            elapsed = entered.received_at - point.received_at
+            if elapsed <= 0:
+                return None
+            speed = distance / elapsed
+            if speed < TRAVEL_MIN_SPEED_MPS or speed > TRAVEL_MAX_SPEED_MPS:
+                return None
+            return TravelApproach(
+                cardinal=cardinal_from_bearing(bearing_deg(point.lat, point.lon, lat, lon)),
+                distance_m=_round_tens(distance),
+            )
+        return None
