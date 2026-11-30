@@ -132,7 +132,7 @@ def MSG_HELP(locale: Optional[str] = None):
         + _("Desactiva 'Instantly send' para que quede 'Append to message'.\n\n", locale)
         + _("📱 Configuración recomendada para dispositivos móviles:\n", locale)
         + _(
-            "Region: ANZ (Colombia/LATAM) | Position Broadcast: 60s | Smart Broadcast: 15s/100m | GPS Update: 120s\n",
+            "Region: ANZ (Colombia default; not all LATAM — e.g. Brazil BR_902; set LORA_REGION) | Position Broadcast: 60s | Smart Broadcast: 15s/100m | GPS Update: 120s\n",
             locale,
         )
         + _("Role: CLIENT (para reenviar mensajes #osmXXX)\n\n", locale)

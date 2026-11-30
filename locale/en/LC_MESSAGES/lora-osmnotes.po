@@ -105,8 +105,8 @@ msgstr "Disable 'Instantly send' so it becomes 'Append to message'.\n\n"
 msgid "📱 Configuración recomendada para dispositivos móviles:\n"
 msgstr "📱 Recommended configuration for mobile devices:\n"
 
-msgid "Position Broadcast: 60s | Smart Broadcast: 15s/100m | GPS Update: 120s\n"
-msgstr "Position Broadcast: 60s | Smart Broadcast: 15s/100m | GPS Update: 120s\n"
+msgid "Region: ANZ (Colombia default; not all LATAM — e.g. Brazil BR_902; set LORA_REGION) | Position Broadcast: 60s | Smart Broadcast: 15s/100m | GPS Update: 120s\n"
+msgstr "Region: ANZ (Colombia default; not all LATAM — e.g. Brazil BR_902; set LORA_REGION) | Position Broadcast: 60s | Smart Broadcast: 15s/100m | GPS Update: 120s\n"
 
 msgid "Role: CLIENT (para reenviar mensajes #osmXXX)\n\n"
 msgstr "Role: CLIENT (to forward #osmXXX messages)\n\n"

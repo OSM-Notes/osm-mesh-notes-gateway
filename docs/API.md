@@ -96,7 +96,7 @@ Comunicación serial con dispositivo Meshtastic.
 
 **`set_message_callback(callback)`**
 - Configura callback para mensajes entrantes
-- Callback recibe: `dict` con 'node_id', 'text', 'lat', 'lon', 'timestamp'
+- Callback recibe: `dict` con 'node_id', 'text', 'lat', 'lon', 'timestamp', y opcionalmente 'device_uptime', 'position_source'
 
 ### gateway.osm_worker.OSMWorker
 
@@ -149,6 +149,22 @@ Cache de posiciones GPS.
 - Obtiene edad de posición en segundos
 - Retorna: `float` o None
 
+### gateway.geocoding.GeocodingService
+
+Reverse geocoding vía Nominatim (usado en ACK de éxito).
+
+### gateway.rate_limiter.RateLimiter
+
+Límite por nodo: `USER_RATE_LIMIT_MAX_MESSAGES` en ventana `USER_RATE_LIMIT_WINDOW` (solo notas creadas; rechazos/duplicados no consumen cupo). Estado en memoria (se reinicia con el proceso).
+
+### gateway.i18n
+
+Gettext (`es` / `en`); preferencia por nodo en `user_preferences`.
+
+### gateway.cli / gateway.__main__
+
+Punto de entrada CLI: `python -m gateway.main` (también `lora-osmnotes` si se instaló vía `setup.py`).
+
 ### gateway.main.Gateway
 
 Aplicación principal.
@@ -187,7 +203,9 @@ class Position:
     "text": str,
     "lat": Optional[float],
     "lon": Optional[float],
-    "timestamp": float
+    "timestamp": float,
+    "device_uptime": Optional[float],  # seconds since device boot, if known
+    "position_source": str,  # "cache" | "node_info" | "none"
 }
 ```
 
@@ -203,7 +221,7 @@ class Position:
     "lon": float,
     "text_original": str,
     "text_normalized": str,
-    "status": str,  # 'pending' or 'sent'
+    "status": str,  # 'pending' | 'sending' | 'sent'
     "osm_note_id": Optional[int],
     "osm_note_url": Optional[str],
     "sent_at": Optional[str],
@@ -274,6 +292,7 @@ export TZ=America/Bogota
 
 Cuando `DRY_RUN=true`:
 - No se envían DMs reales
-- No se hacen llamadas a OSM API
-- Se retornan datos mock
+- No se hacen llamadas a OSM API (el worker y el envío inmediato no marcan la nota como `sent`)
+- La nota queda `pending` (hay que limpiar o revisar la cola de práctica antes de poner `DRY_RUN=false`)
+- `OSMWorker.send_note()` / `post_outcome()` pueden devolver un id mock (`999999`) solo si se llaman directo; ese id **no** se persiste en la cola
 - Todo se loggea normalmente

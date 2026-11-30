@@ -4,7 +4,7 @@
 **Versión del software**: 0.2.0  
 **Fuente de verdad**: este documento + `src/gateway/config.py` para constantes numéricas.
 
-Si la documentación y el código divergen, **actualizar este documento y el código juntos**. El prompt histórico de implementación (MVP original) se conserva solo como referencia en la sección 17.
+Si la documentación y el código divergen, **actualizar este documento y el código juntos**. La sección 17 resume el MVP histórico (ya no normativo); no incluye el prompt completo de bootstrap.
 
 ---
 
