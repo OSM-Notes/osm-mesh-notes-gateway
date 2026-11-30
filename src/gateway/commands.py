@@ -372,7 +372,7 @@ class CommandProcessor:
         import pytz
         import requests
 
-        from .config import DRY_RUN
+        from .config import DRY_RUN, TZ
 
         internet_ok = False
         try:
@@ -382,8 +382,8 @@ class CommandProcessor:
         except requests.RequestException:
             pass
 
-        gw = self.db.get_gateway_status_stats()
-        node_stats = self.db.get_node_stats(node_id)
+        gw = self.db.get_gateway_status_stats(timezone=TZ)
+        node_stats = self.db.get_node_stats(node_id, timezone=TZ)
         node_queue = node_stats["queue"]
 
         # Relative age of last successful send

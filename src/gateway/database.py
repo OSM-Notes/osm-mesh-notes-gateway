@@ -304,6 +304,31 @@ class Database:
             )
             conn.commit()
 
+    def _local_calendar_day(self, timezone: Optional[str] = None):
+        """Return the timezone and its current calendar day (YYYY-MM-DD)."""
+        if timezone is None:
+            timezone = TZ
+        tz = pytz.timezone(timezone)
+        today_local = datetime.now(tz).strftime("%Y-%m-%d")
+        return tz, today_local
+
+    def _is_on_local_day(self, value: Optional[str], tz, today_local: str) -> bool:
+        """True when a stored UTC timestamp falls on today_local in tz."""
+        if value is None or value == "":
+            return False
+        stamp = str(value)
+        try:
+            if "Z" in stamp or "+" in stamp or stamp.endswith("UTC"):
+                moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            else:
+                moment = datetime.fromisoformat(stamp)
+                if moment.tzinfo is None:
+                    moment = pytz.UTC.localize(moment)
+            return moment.astimezone(tz).strftime("%Y-%m-%d") == today_local
+        except (ValueError, AttributeError) as e:
+            logger.warning(f"Error parsing date {stamp}: {e}")
+            return False
+
     def get_node_stats(self, node_id: str, timezone: Optional[str] = None) -> Dict[str, Any]:
         """Get statistics for a node.
 
@@ -313,9 +338,11 @@ class Database:
 
         Returns:
             Dictionary with 'total', 'today', 'queue', and 'timezone' keys.
+            ``today`` is the calendar day in that timezone.
         """
         if timezone is None:
             timezone = TZ
+        tz, today_local = self._local_calendar_day(timezone)
 
         with self._get_connection() as conn:
             # Total count
@@ -327,13 +354,7 @@ class Database:
             )
             total = cursor.fetchone()["total"]
 
-            # Today count (using server timezone)
-            # Notes are stored in UTC, so we need to convert to server timezone
-            tz = pytz.timezone(timezone)
-            now_local = datetime.now(tz)
-            today_local = now_local.strftime("%Y-%m-%d")
-
-            # Get all notes for this node and filter by date in server timezone
+            # Today count: notes are stored in UTC; the day is the TZ calendar day.
             cursor = conn.execute(
                 """
                 SELECT created_at FROM notes WHERE node_id = ?
@@ -344,25 +365,8 @@ class Database:
 
             today_count = 0
             for note_row in notes:
-                # Parse UTC datetime from database
-                # SQLite stores datetime as string, format: 'YYYY-MM-DD HH:MM:SS.ffffff'
-                created_str = note_row["created_at"]
-                try:
-                    # Try parsing with timezone info first
-                    if "Z" in created_str or "+" in created_str or created_str.endswith("UTC"):
-                        created_utc = datetime.fromisoformat(created_str.replace("Z", "+00:00"))
-                    else:
-                        # No timezone info, assume UTC (as stored by datetime.utcnow())
-                        created_utc = datetime.fromisoformat(created_str)
-                        created_utc = pytz.UTC.localize(created_utc)
-
-                    # Convert to server timezone
-                    created_local = created_utc.astimezone(tz)
-                    if created_local.strftime("%Y-%m-%d") == today_local:
-                        today_count += 1
-                except (ValueError, AttributeError) as e:
-                    logger.warning(f"Error parsing date {created_str}: {e}")
-                    continue
+                if self._is_on_local_day(note_row["created_at"], tz, today_local):
+                    today_count += 1
 
             # Queue size
             cursor = conn.execute(
@@ -417,14 +421,18 @@ class Database:
             cursor = conn.execute("SELECT COUNT(*) as count FROM notes WHERE status = 'pending'")
             return cursor.fetchone()["count"]
 
-    def get_gateway_status_stats(self) -> Dict[str, Any]:
+    def get_gateway_status_stats(self, timezone: Optional[str] = None) -> Dict[str, Any]:
         """
         Aggregate stats for a rich #osmstatus reply.
+
+        created_today and sent_today use the calendar day of ``timezone``
+        (config TZ by default), the same day as get_node_stats.
 
         Returns:
             pending, sent, created_today, sent_today, pending_errors,
             last_sent_at (str|None), last_osm_note_id (int|None)
         """
+        tz, today_local = self._local_calendar_day(timezone)
         with self._get_connection() as conn:
             pending = conn.execute(
                 "SELECT COUNT(*) AS c FROM notes WHERE status = 'pending'"
@@ -432,12 +440,16 @@ class Database:
             sent = conn.execute("SELECT COUNT(*) AS c FROM notes WHERE status = 'sent'").fetchone()[
                 "c"
             ]
-            created_today = conn.execute(
-                "SELECT COUNT(*) AS c FROM notes WHERE date(created_at) = date('now')"
-            ).fetchone()["c"]
-            sent_today = conn.execute(
-                "SELECT COUNT(*) AS c FROM notes WHERE status = 'sent' AND date(sent_at) = date('now')"
-            ).fetchone()["c"]
+            rows = conn.execute("SELECT status, created_at, sent_at FROM notes").fetchall()
+            created_today = 0
+            sent_today = 0
+            for row in rows:
+                if self._is_on_local_day(row["created_at"], tz, today_local):
+                    created_today += 1
+                if row["status"] == "sent" and self._is_on_local_day(
+                    row["sent_at"], tz, today_local
+                ):
+                    sent_today += 1
             pending_errors = conn.execute("""
                 SELECT COUNT(*) AS c FROM notes
                 WHERE status = 'pending'

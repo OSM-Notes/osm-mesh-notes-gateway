@@ -1,8 +1,11 @@
 """Tests for command processing."""
 
+import sqlite3
 import time
+from datetime import datetime
 
 import pytest
+import pytz
 
 from gateway.commands import CommandProcessor
 from gateway.database import Database
@@ -195,6 +198,72 @@ def test_osmcount(processor, db):
     assert cmd_type == "osmcount"
     assert response is not None
     assert "Total: 2" in response
+
+
+def test_today_counts_bogota_2330_not_next_utc_day(processor, db, monkeypatch):
+    """23:30 America/Bogota is today for #osmstatus and #osmcount, not the next UTC day."""
+    monkeypatch.setattr("gateway.config.TZ", "America/Bogota")
+
+    class _Response:
+        status_code = 200
+
+    monkeypatch.setattr("requests.get", lambda *args, **kwargs: _Response())
+
+    bogota = pytz.timezone("America/Bogota")
+    created_local = bogota.localize(datetime(2026, 1, 15, 23, 30, 0))
+    utc_stamp = created_local.astimezone(pytz.UTC).strftime("%Y-%m-%d %H:%M:%S")
+    assert utc_stamp == "2026-01-16 04:30:00"
+
+    node_id = "test_node"
+    queue_id = db.create_note(node_id, 4.6, -74.08, "noche", "noche")
+    conn = sqlite3.connect(db.db_path)
+    try:
+        conn.execute(
+            """
+            UPDATE notes
+            SET created_at = ?, sent_at = ?, status = 'sent',
+                osm_note_id = ?, osm_note_url = ?
+            WHERE local_queue_id = ?
+            """,
+            (utc_stamp, utc_stamp, 77, "https://osm.org/note/77", queue_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    def freeze(moment):
+        class FrozenDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                if tz is None:
+                    return moment.replace(tzinfo=None)
+                return moment.astimezone(tz)
+
+        monkeypatch.setattr("gateway.database.datetime", FrozenDatetime)
+
+    freeze(created_local)
+    count_type, count_msg = processor.process_message(node_id, "#osmcount")
+    status_type, status_msg = processor.process_message(node_id, "#osmstatus")
+    assert count_type == "osmcount"
+    assert status_type == "osmstatus"
+    assert "Hoy: 1\n" in count_msg
+    assert "Hoy: 1 enviadas / 1 nuevas" in status_msg
+    assert db.get_node_stats(node_id, timezone="America/Bogota")["today"] == 1
+    gateway = db.get_gateway_status_stats(timezone="America/Bogota")
+    assert gateway["created_today"] == 1
+    assert gateway["sent_today"] == 1
+
+    # 00:30 the next Bogota day is still 16 Jan UTC, the stamp's UTC date.
+    next_day = bogota.localize(datetime(2026, 1, 16, 0, 30, 0))
+    freeze(next_day)
+    _, count_later = processor.process_message(node_id, "#osmcount")
+    _, status_later = processor.process_message(node_id, "#osmstatus")
+    assert "Hoy: 0\n" in count_later
+    assert "Hoy: 0 enviadas / 0 nuevas" in status_later
+    assert db.get_node_stats(node_id, timezone="America/Bogota")["today"] == 0
+    gateway_later = db.get_gateway_status_stats(timezone="America/Bogota")
+    assert gateway_later["created_today"] == 0
+    assert gateway_later["sent_today"] == 0
 
 
 def test_osmlist(processor, db):

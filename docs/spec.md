@@ -164,8 +164,8 @@ Todas las respuestas de comandos van por **DM**.
 | `#osmnote <texto>` | Crear/encolar nota (variantes abajo) |
 | `#osmhelp` | Ayuda + tips de configuración |
 | `#osmmorehelp` | Ayuda extendida |
-| `#osmstatus` | Gateway activo, Internet, cola total/tuyas, enviadas hoy, último envío, errores en cola |
-| `#osmcount` | Notas del nodo: hoy + total (día según `TZ`) |
+| `#osmstatus` | Gateway activo, Internet, cola total/tuyas, enviadas y creadas hoy, último envío, errores en cola |
+| `#osmcount` | Notas del nodo: hoy + total |
 | `#osmlist [n]` | Últimas n notas pending+sent (default 5, max 20) |
 | `#osmqueue` | Cola total y del nodo |
 | `#osmnodes` | Nodos conocidos en cache GPS (máx. 20 listados) |
@@ -180,7 +180,8 @@ Reglas:
 - Texto libre sin comando → **ignore** (sin respuesta)
 
 Chequeo de Internet en `#osmstatus`: HTTP a `https://www.openstreetmap.org` (misma dependencia operativa que el upload).  
-Respuesta enriquecida (mesh, sin SSH): cola global y del nodo, notas creadas/enviadas hoy, edad del último envío exitoso, conteo de pendientes con `last_error`, y aviso si `DRY_RUN=true`.
+Respuesta enriquecida (mesh, sin SSH): cola global y del nodo, notas creadas/enviadas hoy, edad del último envío exitoso, conteo de pendientes con `last_error`, y aviso si `DRY_RUN=true`.  
+En `#osmstatus` y en `#osmcount`, «hoy» es el día calendario de `TZ`.
 
 ---
 
