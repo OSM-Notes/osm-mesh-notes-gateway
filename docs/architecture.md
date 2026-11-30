@@ -27,6 +27,8 @@ Comunicación real vía `meshtastic.serial_interface` + pubsub:
 - Actualiza `PositionCache` **solo** en paquetes de posición
 - En mensajes de texto adjunta lat/lon desde cache o, si no hay, desde `node_info` (marcando `position_source`)
 - Configura rol del gateway a `CLIENT_MUTE`
+- Aplica `LORA_REGION` (default `ANZ`) al radio USB
+- Si el USB parece un T-Echo (no el Heltec típico del gateway), fija `position_broadcast_secs=60` en ese radio; con Heltec no hace nada
 - `send_dm` / `send_broadcast`
 
 ### 2. PositionCache (`position_cache.py`)

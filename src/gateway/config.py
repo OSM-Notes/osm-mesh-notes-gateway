@@ -1,9 +1,14 @@
 """Configuration management."""
 
+import logging
 import os
+import sys
+import tempfile
 from pathlib import Path
 
 from dotenv import load_dotenv
+
+logger = logging.getLogger(__name__)
 
 # Load environment variables
 # Try to load from standard locations
@@ -24,12 +29,19 @@ else:
 DATA_DIR = Path(os.getenv("DATA_DIR", "/var/lib/lora-osmnotes"))
 try:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-except (PermissionError, OSError):
-    # Fallback to temp directory if we don't have permissions (e.g., during tests)
-    import tempfile
-
-    DATA_DIR = Path(tempfile.gettempdir()) / "lora-osmnotes-test"
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
+except (PermissionError, OSError) as e:
+    # Tests may lack write access to /var/lib; never silently relocate in production.
+    under_pytest = "pytest" in sys.modules or os.getenv("PYTEST_CURRENT_TEST")
+    if under_pytest:
+        DATA_DIR = Path(tempfile.gettempdir()) / "lora-osmnotes-test"
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+    else:
+        logger.error(
+            "Cannot create DATA_DIR=%s (%s). Set DATA_DIR to a writable path.",
+            DATA_DIR,
+            e,
+        )
+        raise
 
 # Database path
 DB_PATH = DATA_DIR / "gateway.db"

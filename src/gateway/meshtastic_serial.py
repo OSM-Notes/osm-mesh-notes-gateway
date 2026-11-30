@@ -68,10 +68,13 @@ class MeshtasticSerial:
     def __init__(
         self,
         port: str = SERIAL_PORT,
-        baudrate: int = 9600,  # Not used with meshtastic library, kept for compatibility
-        timeout: float = 1.0,  # Not used with meshtastic library, kept for compatibility
         position_cache=None,  # Optional PositionCache to use instead of internal dict
     ):
+        """Create a serial gateway link.
+
+        The link is protobuf via ``meshtastic-python``; there is no text console
+        baudrate. ``port`` is the USB device path (e.g. ``/dev/ttyACM0``).
+        """
         if not MESHTASTIC_AVAILABLE:
             raise ImportError(
                 "meshtastic library not available. Install with: pip install meshtastic"

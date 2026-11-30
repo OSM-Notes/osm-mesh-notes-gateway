@@ -21,9 +21,17 @@
 
 Guía de usuario e instalación: [`../README.md`](../README.md).
 
-Scripts de operación:
+Scripts de producto (instalación y operación del gateway):
+- [`../scripts/install_pi.sh`](../scripts/install_pi.sh) — instalación en Raspberry Pi
+- [`../scripts/detect_serial.sh`](../scripts/detect_serial.sh) — detectar puerto USB Meshtastic
 - [`../scripts/health_check.sh`](../scripts/health_check.sh) — salud
 - [`../scripts/mission_report.sh`](../scripts/mission_report.sh) — informe de misión
 - [`../scripts/export_notes.sh`](../scripts/export_notes.sh) — export CSV/JSON
 - [`../scripts/backup_db.sh`](../scripts/backup_db.sh) — backup de la DB
 - [`../scripts/install_backup_timer.sh`](../scripts/install_backup_timer.sh) — timer diario
+- [`../scripts/prepare_golden_pi.sh`](../scripts/prepare_golden_pi.sh) / [`../scripts/build_sd_image.sh`](../scripts/build_sd_image.sh) — imagen SD
+
+Scripts de un despliegue concreto (no son el contrato del gateway; IP/host locales):
+- [`../scripts/sync_to_server.sh`](../scripts/sync_to_server.sh) — sync con IP por defecto de lab
+- [`../scripts/configurar_bluetooth.md`](../scripts/configurar_bluetooth.md) / `habilitar_bluetooth.sh` / `deshabilitar_bluetooth.sh`
+- [`../scripts/verificar_techo_config.py`](../scripts/verificar_techo_config.py), `verificar_canal.sh`, `verificar_mesh.sh` y guías asociadas
