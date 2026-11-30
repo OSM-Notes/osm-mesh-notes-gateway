@@ -8,40 +8,42 @@ Leyenda:
 - **Should** — alto valor, mismo producto (gateway fijo)
 - **Later** — otro producto o dependencia externa
 
+Los hashes de la columna Commit son de este repositorio. Un ítem Hecho cita el commit que lo dejó en ese estado. Un hash en un ítem Pendiente es trabajo parcial: no cierra la fila. Los ítems Should de esta tabla quedaron cerrados en `618a6e1`.
+
 ---
 
 ## Must (adopción)
 
-| Ítem | Estado | Notas |
-|------|--------|--------|
-| Spec canónica + docs alineadas al código | Hecho | `docs/spec.md`, architecture, message-format |
-| Guía de adopción humanitaria | Hecho | `docs/ADOPTION.md` |
-| Tarjeta de campo imprimible | Hecho | `docs/FIELD_CARD.md` |
-| Script de salud operativa | Hecho | `scripts/health_check.sh` |
-| Modo entrenamiento documentado (`DRY_RUN`) | Hecho (código ya existía) | ADOPTION §4 |
-| Ética / do-no-harm operativa | Hecho (documento) | ADOPTION §5 |
-| Checklist de release versionado | Hecho (proceso) | ver § Release abajo |
-| Informe de misión + export CSV/JSON | Hecho | `scripts/mission_report.sh`, `scripts/export_notes.sh` |
-| Backup DB + timer diario opcional | Hecho | `scripts/backup_db.sh`, `install_backup_timer.sh`, `systemd/lora-osmnotes-backup.*` |
-| Imagen microSD preconfigurada + checksum | Scripts listos; artefacto pendiente | `prepare_golden_pi.sh` + `build_sd_image.sh` + [SD_IMAGE_RELEASE.md](SD_IMAGE_RELEASE.md) |
-| Guía PSK / canal dedicado por operación | Hecho (operativa) | ADOPTION §8 |
+| Ítem | Estado | Commit | Notas |
+|------|--------|--------|--------|
+| Spec canónica + docs alineadas al código | Hecho | `60bbd37` (archivo); alineación `15ced85`, `325136d` | `docs/spec.md`, architecture, message-format. Retoques posteriores en `8938e27` |
+| Guía de adopción humanitaria | Hecho | `44e9d94` | `docs/ADOPTION.md` |
+| Tarjeta de campo imprimible | Hecho | `44e9d94` | `docs/FIELD_CARD.md` |
+| Script de salud operativa | Hecho | `44e9d94` | `scripts/health_check.sh` |
+| Modo entrenamiento documentado (`DRY_RUN`) | Hecho (código ya existía) | `1affae6` (código); `44e9d94` (ADOPTION §4); aviso en `#osmstatus` en `15ced85` | ADOPTION §4 |
+| Ética / do-no-harm operativa | Hecho (documento) | `44e9d94` | ADOPTION §5. No hay código asociado |
+| Checklist de release versionado | Hecho (proceso) | `44e9d94` | El texto vive en § Release de este archivo. El tag publicado sigue siendo solo `v0.1.0`; `cb77008` redactó el changelog 0.2.0 y no creó el tag |
+| Informe de misión + export CSV/JSON | Hecho | `15ced85` | `scripts/mission_report.sh`, `scripts/export_notes.sh` |
+| Backup DB + timer diario opcional | Hecho | `15ced85` | `scripts/backup_db.sh`, `install_backup_timer.sh`, `systemd/lora-osmnotes-backup.*` |
+| Imagen microSD preconfigurada + checksum | Scripts listos; artefacto pendiente | `15ced85` | `prepare_golden_pi.sh` + `build_sd_image.sh` + [SD_IMAGE_RELEASE.md](SD_IMAGE_RELEASE.md). Al generarse se publica como asset del GitHub Release (`*.img.xz` + `*.sha256`), repo por defecto `OSM-Notes/osm-mesh-notes-gateway`. No va al git ni a otro hosting |
+| Guía PSK / canal dedicado por operación | Hecho (operativa) | `44e9d94` | ADOPTION §8. La PSK se configura en la app Meshtastic, no en este código |
 
 ---
 
 ## Should (mismo repo)
 
-| Ítem | Valor humanitario | Estado |
-|------|-------------------|--------|
-| Plantillas de reporte (`#osmnote derrumbe`, etc.) | Menos errores de tipeo | Pendiente |
-| Usar HDOP / precisión GPS en validación | Menos notas con cold-start malo | Pendiente |
-| Estado `failed` + reintento / visibilidad | Recuperar cola sin SSH | Pendiente |
-| Dashboard HTML local read-only | Coordinación en puesto base | Pendiente |
-| OAuth OSM opcional | Notas atribuibles a org | Pendiente |
-| Export / informe de misión | Informes post-día | Hecho (`mission_report` / `export_notes`) |
-| Backup DB + timer | Mitigar corrupción SD de la cola | Hecho |
-| Enriquecer `#osmstatus` | Coordinación solo por mesh (sin SSH) | Hecho |
-| Más idiomas (`.po` + FIELD_CARD) | Operaciones fuera de es/en | Pendiente |
-| Watchdog HW documentado | Despliegues solares largos | Pendiente menor |
+| Ítem | Valor humanitario | Estado | Commit | Notas |
+|------|-------------------|--------|--------|--------|
+| Plantillas de reporte (`#osmnote derrumbe`, etc.) | Menos errores de tipeo | Hecho | `618a6e1` | Seis atajos. El texto que no empieza por uno no cambia |
+| Usar HDOP / precisión GPS en validación | Menos notas con cold-start malo | Hecho | `618a6e1` | `precision_bits`, HDOP o PDOP. Sin esos campos no hay rechazo. Umbral `GPS_PRECISION_MAX_METERS` (100) |
+| Estado `failed` + reintento / visibilidad | Recuperar cola sin SSH | Hecho | `618a6e1` (base `f4fd3e0`, `b31fc17`) | Status `failed` al agotar intentos. `#osmretry` solo del nodo dueño. `#osmlist` usa ❌ |
+| Dashboard HTML local read-only | Coordinación en puesto base | Hecho | `618a6e1` | La Pi sirve `http://<ip>:8080/`. Llegadas, cola, publicadas, sin Internet. Sin formularios. `docs/manuals/` sigue siendo manual estático |
+| OAuth OSM opcional | Notas atribuibles a org | Hecho | `618a6e1` | `OSM_OAUTH_TOKEN`. Vacío = POST anónimo |
+| Export / informe de misión | Informes post-día | Hecho | `15ced85` | `mission_report` / `export_notes` |
+| Backup DB + timer | Mitigar corrupción SD de la cola | Hecho | `15ced85` | |
+| Enriquecer `#osmstatus` | Coordinación solo por mesh (sin SSH) | Hecho | `15ced85` | Día calendario de `TZ` afinado en `ef72d7e` |
+| Más idiomas (`.po` + FIELD_CARD) | Operaciones fuera de es/en | Hecho (andamiaje) | `a848af0` (es/en); alta automática en `618a6e1` | Siguen solo `es` y `en`. Un `.po` nuevo basta para que `#osmlang` lo acepte. El test de catálogos está en `tests/test_i18n.py`. No se inventó un tercer idioma |
+| Watchdog HW documentado | Despliegues solares largos | Hecho (documento) | `618a6e1` | ADOPTION, guía de terreno y `systemd/watchdog-drop-in.conf`. No se activa en `install_pi.sh` |
 
 ---
 
