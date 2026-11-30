@@ -4,7 +4,7 @@ import gettext
 import logging
 import os
 from pathlib import Path
-from typing import Optional
+from typing import Dict, Optional
 
 from .config import DATA_DIR
 
@@ -39,7 +39,7 @@ GLOBAL_LOCALE = os.getenv("LANGUAGE", DEFAULT_LOCALE).split(".")[0].split("_")[0
 
 # Cache for translations per locale
 # Clear cache on import to ensure fresh translations are loaded
-_translation_cache: dict[str, gettext.GNUTranslations] = {}
+_translation_cache: Dict[str, gettext.GNUTranslations] = {}
 
 
 def _get_translation(locale: str) -> gettext.GNUTranslations:
