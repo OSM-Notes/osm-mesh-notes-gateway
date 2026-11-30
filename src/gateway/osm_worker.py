@@ -92,11 +92,11 @@ class OSMWorker:
 
             logger.info(f"Sending note to OSM: ({lat}, {lon}) - {text[:50]}...")
 
+            # The .json suffix asks for a JSON response. The body is form fields.
             response = requests.post(
                 OSM_API_URL,
-                json=payload,
+                data=payload,
                 timeout=10,
-                headers={"Content-Type": "application/json"},
             )
 
             self.last_send_time = time.time()

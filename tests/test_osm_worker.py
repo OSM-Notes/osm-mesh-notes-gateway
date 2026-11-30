@@ -27,15 +27,15 @@ def worker(db):
     return OSMWorker(db)
 
 
-def test_send_note_dry_run(worker, monkeypatch):
-    """Test sending note in dry run mode."""
+@patch("gateway.osm_worker.requests.post")
+def test_send_note_dry_run(mock_post, worker, monkeypatch):
+    """DRY_RUN returns the mock id and does not call the network."""
     monkeypatch.setattr("gateway.config.DRY_RUN", True)
 
     result = worker.send_note(lat=1.0, lon=2.0, text="Test note")
-    assert result is not None
-    assert "id" in result
-    assert "url" in result
-    assert "openstreetmap.org" in result["url"]
+    assert result["id"] == 999999
+    assert result["url"] == "https://www.openstreetmap.org/note/999999"
+    mock_post.assert_not_called()
 
 
 @patch("gateway.osm_worker.requests.post")
@@ -48,12 +48,20 @@ def test_send_note_success(mock_post, worker, monkeypatch):
     mock_response.json.return_value = {"properties": {"id": 12345}}
     mock_post.return_value = mock_response
 
-    result = worker.send_note(lat=1.0, lon=2.0, text="Test note")
+    result = worker.send_note(lat=1.0, lon=2.0, text="Test note", locale="en")
 
     assert result is not None
     assert result["id"] == 12345
     assert result["url"] == "https://www.openstreetmap.org/note/12345"
     mock_post.assert_called_once()
+    assert "json" not in mock_post.call_args.kwargs
+    body = mock_post.call_args.kwargs["data"]
+    assert body["lat"] == 1.0
+    assert body["lon"] == 2.0
+    assert body["text"].startswith("Test note")
+    assert body["text"].endswith(
+        "\n\n---\nCreated via OSM Mesh Notes Gateway (LoRa mesh → OSM Notes)"
+    )
 
 
 @patch("gateway.osm_worker.requests.post")
