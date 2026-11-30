@@ -417,6 +417,12 @@ msgstr "Útil para validar conectividad entre dispositivos.\n\n"
 msgid "❌ La precisión del GPS es mala ({meters} m). Espera al aire libre y reenvía.\n"
 msgstr "❌ La precisión del GPS es mala ({meters} m). Espera al aire libre y reenvía.\n"
 
+msgid "❌ Posición a 16 bits (~730 m). No marca un edificio.\n"
+msgstr "❌ Posición a 16 bits (~730 m). No marca un edificio.\n"
+
+msgid "App: Position → precisión GPS → 32 bits, antes de #osmnote.\n"
+msgstr "App: Position → precisión GPS → 32 bits, antes de #osmnote.\n"
+
 msgid "• Atajos: derrumbe, via cerrada, puente danado, inundacion, escombros, punto de agua\n"
 msgstr "• Atajos: derrumbe, via cerrada, puente danado, inundacion, escombros, punto de agua\n"
 

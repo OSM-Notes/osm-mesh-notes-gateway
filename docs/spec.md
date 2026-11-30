@@ -129,6 +129,7 @@ Decisión cerrada: `POS_MAX = 120` (no 60). Motivo: broadcast mínimo de posici�
 | `POS_GOOD` < edad ≤ `POS_MAX` | Aceptar + prefijo `[posición aproximada]` |
 | edad ≤ `POS_GOOD` | Aceptar normal |
 | Precisión conocida peor que `GPS_PRECISION_MAX_METERS` (100 m) | Rechazar. Si el paquete no trae `precision_bits` ni HDOP/PDOP, se acepta igual que antes |
+| `precision_bits` = `POSITION_BITS_ALERT` (16) | Rechazar el `#osmnote` con el aviso de 16 bits (celda de ~730 m; en la app, precisión 32). Al oír el primer paquete de ese nodo, una línea en el log y un solo DM. Otro valor de bits desarma el aviso. Sin bits, el aviso no se repite ni se borra |
 | Posición solo desde `node_info` (sin POSITION reciente) | Aceptar como aproximada; **no** actualizar cache |
 
 ### 7.3 Regla crítica de implementación
@@ -358,6 +359,7 @@ Cambios relevantes respecto al MVP inicial:
 |-----------|-------|
 | `POS_GOOD` | 15 |
 | `POS_MAX` | 120 |
+| `POSITION_BITS_ALERT` | 16 |
 | `DEDUP_TIME_BUCKET_SECONDS` | 120 |
 | `DEDUP_LOCATION_PRECISION` | 4 |
 | `OSM_RATE_LIMIT_SECONDS` | 3 |

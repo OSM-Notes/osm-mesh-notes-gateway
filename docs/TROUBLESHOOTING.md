@@ -70,7 +70,7 @@ sudo usermod -a -G dialout $USER
 
 **Síntoma:** La nota se crea en OSM pero el pin está muy lejos del lugar real (p. ej. 1–2 km).
 
-**Causa:** El T-Echo (u otro dispositivo con GPS) puede enviar una posición de baja calidad: primera fijación (“cold start”), cielo obstruido, interior o multipath. Si el paquete trae `precision_bits`, HDOP o PDOP y la incertidumbre supera `GPS_PRECISION_MAX_METERS` (100 m por defecto), el gateway rechaza el `#osmnote`. Si el firmware no manda precisión, acepta la coordenada cuando no es (0, 0) y la edad cabe en 120 s.
+**Causa:** El T-Echo (u otro dispositivo con GPS) puede enviar una posición de baja calidad: primera fijación (“cold start”), cielo obstruido, interior o multipath. Si el paquete trae `precision_bits`, HDOP o PDOP y la incertidumbre supera `GPS_PRECISION_MAX_METERS` (100 m por defecto), el gateway rechaza el `#osmnote`. Si el firmware no manda precisión, acepta la coordenada cuando no es (0, 0) y la edad cabe en 120 s. Con `precision_bits` 16 la celda es de unos 730 m: el gateway lo escribe en el log y manda un DM una vez, y el rechazo del `#osmnote` pide poner la precisión en 32 bits en la app. Esperar al aire libre no cambia ese ajuste.
 
 **Qué hacer (en el dispositivo / uso):**
 

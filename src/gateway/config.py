@@ -68,6 +68,9 @@ GPS_VALIDATION_DISABLED = os.getenv("GPS_VALIDATION_DISABLED", "false").lower() 
 # Missing precision is not a rejection: older firmware omits HDOP and precision_bits.
 GPS_PRECISION_CHECK = os.getenv("GPS_PRECISION_CHECK", "true").lower() == "true"
 GPS_PRECISION_MAX_METERS = float(os.getenv("GPS_PRECISION_MAX_METERS", "100"))
+# Meshtastic position_precision that snaps a fix to a ~730 m cell.
+# The gateway logs it, DMs the node once, and names it if they send #osmnote.
+POSITION_BITS_ALERT = 16
 
 # Optional OSM OAuth2 bearer. Empty keeps the anonymous Notes API POST.
 OSM_OAUTH_TOKEN = os.getenv("OSM_OAUTH_TOKEN", "").strip()

@@ -35,7 +35,7 @@ Los hashes de la columna Commit son de este repositorio. Un ítem Hecho cita el 
 | Ítem | Valor humanitario | Estado | Commit | Notas |
 |------|-------------------|--------|--------|--------|
 | Plantillas de reporte (`#osmnote derrumbe`, etc.) | Menos errores de tipeo | Hecho | `618a6e1` | Seis atajos. El texto que no empieza por uno no cambia |
-| Usar HDOP / precisión GPS en validación | Menos notas con cold-start malo | Hecho | `618a6e1` | `precision_bits`, HDOP o PDOP. Sin esos campos no hay rechazo. Umbral `GPS_PRECISION_MAX_METERS` (100) |
+| Usar HDOP / precisión GPS en validación | Menos notas con cold-start malo | Hecho | `618a6e1` | `precision_bits`, HDOP o PDOP. Sin esos campos no hay rechazo. Umbral `GPS_PRECISION_MAX_METERS` (100). Con 16 bits (~730 m): un aviso en log, un DM y el `#osmnote` pide 32 bits en la app |
 | Estado `failed` + reintento / visibilidad | Recuperar cola sin SSH | Hecho | `618a6e1` (base `f4fd3e0`, `b31fc17`) | Status `failed` al agotar intentos. `#osmretry` solo del nodo dueño. `#osmlist` usa ❌ |
 | Dashboard HTML local read-only | Coordinación en puesto base | Hecho | `618a6e1` (lista) | `http://<ip>:8080/`. Lista, mapa de notas y rastro de 6 h en RAM (se pierde al reiniciar). Teselas locales si existe el PMTiles. Sin formularios. Cómo generar el mapa: `docs/manuals/admin.html` |
 | OAuth OSM opcional | Notas atribuibles a org | Hecho | `618a6e1` | `OSM_OAUTH_TOKEN`. Vacío = POST anónimo |

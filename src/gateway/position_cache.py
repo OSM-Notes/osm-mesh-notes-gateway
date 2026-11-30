@@ -79,6 +79,14 @@ def precision_meters_from_packet(position_data: Optional[Dict]) -> Optional[floa
     return max(estimates)
 
 
+def precision_bits_from_packet(position_data: Optional[Dict]) -> Optional[int]:
+    """Declared ``precision_bits``, or None when the packet does not say."""
+    bits = _optional_int(position_data, "precisionBits", "precision_bits")
+    if bits is None or bits < 0 or bits > 32:
+        return None
+    return bits
+
+
 @dataclass
 class Position:
     """GPS position with metadata."""
@@ -88,6 +96,7 @@ class Position:
     received_at: float
     seen_count: int = 1
     precision_m: Optional[float] = None
+    precision_bits: Optional[int] = None
 
 
 @dataclass
@@ -189,17 +198,26 @@ class PositionCache:
                     received_at=pos_data["received_at"],
                     seen_count=pos_data.get("seen_count", 1),
                     precision_m=pos_data.get("precision_m"),
+                    precision_bits=pos_data.get("precision_bits"),
                 )
             if db_positions:
                 logger.info(f"Loaded {len(db_positions)} positions from database")
         except Exception as e:
             logger.warning(f"Failed to load positions from database: {e}")
 
-    def update(self, node_id: str, lat: float, lon: float, precision_m: Optional[float] = None):
+    def update(
+        self,
+        node_id: str,
+        lat: float,
+        lon: float,
+        precision_m: Optional[float] = None,
+        precision_bits: Optional[int] = None,
+    ):
         """Update position for a node (both memory and database).
 
         ``precision_m`` None clears any previous figure. A packet that omits
-        accuracy must not inherit the last fix's uncertainty.
+        accuracy must not inherit the last fix's uncertainty. ``precision_bits``
+        follows the same rule.
         """
         now = time.time()
 
@@ -209,6 +227,7 @@ class PositionCache:
             self.positions[node_id].lon = lon
             self.positions[node_id].received_at = now
             self.positions[node_id].precision_m = precision_m
+            self.positions[node_id].precision_bits = precision_bits
             self.positions[node_id].seen_count += 1
             seen_count = self.positions[node_id].seen_count
         else:
@@ -218,6 +237,7 @@ class PositionCache:
                 received_at=now,
                 seen_count=1,
                 precision_m=precision_m,
+                precision_bits=precision_bits,
             )
             seen_count = 1
 
@@ -225,7 +245,15 @@ class PositionCache:
 
         # Persist to database
         try:
-            self.db.save_position(node_id, lat, lon, now, seen_count, precision_m=precision_m)
+            self.db.save_position(
+                node_id,
+                lat,
+                lon,
+                now,
+                seen_count,
+                precision_m=precision_m,
+                precision_bits=precision_bits,
+            )
         except Exception as e:
             logger.warning(f"Failed to persist position for {node_id}: {e}")
 
@@ -247,6 +275,7 @@ class PositionCache:
                     received_at=db_pos["received_at"],
                     seen_count=db_pos.get("seen_count", 1),
                     precision_m=db_pos.get("precision_m"),
+                    precision_bits=db_pos.get("precision_bits"),
                 )
                 # Add to memory cache for future access
                 self.positions[node_id] = pos

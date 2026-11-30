@@ -15,7 +15,15 @@ except ImportError:
     MESHTASTIC_AVAILABLE = False
     pub = None
 
-from .config import LORA_REGION, SERIAL_PORT, SERIAL_PROBE_INTERVAL, SERIAL_PROBE_TIMEOUT
+from .commands import MSG_POSITION_16BIT
+from .config import (
+    DRY_RUN,
+    LORA_REGION,
+    POSITION_BITS_ALERT,
+    SERIAL_PORT,
+    SERIAL_PROBE_INTERVAL,
+    SERIAL_PROBE_TIMEOUT,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -105,6 +113,8 @@ class MeshtasticSerial:
         self.link_failed = threading.Event()
         self._probe_stop = threading.Event()
         self._probe_thread: Optional[threading.Thread] = None
+        # Nodes already told that their position broadcast is 16 bits.
+        self._bits_alerted: set = set()
         # Use provided PositionCache if available, otherwise use simple dict for backward compatibility
         self.position_cache = position_cache
         self._use_position_cache = position_cache is not None
@@ -762,15 +772,25 @@ class MeshtasticSerial:
                 lat = lat_i / 1e7
                 lon = lon_i / 1e7
 
-                from .position_cache import precision_meters_from_packet
+                from .position_cache import (
+                    precision_bits_from_packet,
+                    precision_meters_from_packet,
+                )
 
                 precision_m = precision_meters_from_packet(position_data)
+                precision_bits = precision_bits_from_packet(position_data)
 
                 # Update position cache
                 with self._lock:
                     if self._use_position_cache:
                         # Use PositionCache API
-                        self.position_cache.update(node_id, lat, lon, precision_m=precision_m)
+                        self.position_cache.update(
+                            node_id,
+                            lat,
+                            lon,
+                            precision_m=precision_m,
+                            precision_bits=precision_bits,
+                        )
                     else:
                         # Use simple dict cache (backward compatibility)
                         self.position_cache[node_id] = {
@@ -780,9 +800,44 @@ class MeshtasticSerial:
                         }
 
                 logger.debug(f"Updated position for {node_id}: {lat}, {lon}")
+                self._alert_16bit_position(node_id, precision_bits)
 
         except Exception as e:
             logger.error(f"Error processing position message: {e}")
+
+    def _alert_16bit_position(self, node_id: str, precision_bits: Optional[int]) -> None:
+        """Warn once when a radio broadcasts 16-bit positions.
+
+        Another value clears the latch, so a radio that is fixed and later
+        returns to 16 bits is warned again. Missing bits leave the latch as it is.
+        """
+        if precision_bits is None:
+            return
+        if precision_bits != POSITION_BITS_ALERT:
+            self._bits_alerted.discard(node_id)
+            return
+        if node_id in self._bits_alerted:
+            return
+        self._bits_alerted.add(node_id)
+        logger.warning(
+            "Node %s is broadcasting position at 16 bits (~730 m cells)",
+            node_id,
+        )
+        locale = "es"
+        db = getattr(self.position_cache, "db", None)
+        getter = getattr(db, "get_user_language", None)
+        if callable(getter):
+            try:
+                language = getter(node_id)
+            except Exception:
+                language = None
+            if isinstance(language, str) and language:
+                locale = language
+        message = MSG_POSITION_16BIT(locale=locale)
+        if DRY_RUN:
+            logger.info("[DRY_RUN] Would alert %s about 16-bit position", node_id)
+            return
+        self.send_dm(node_id, message)
 
     def send_dm(self, node_id: str, message: str) -> bool:
         """Send direct message to a node."""

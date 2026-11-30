@@ -111,6 +111,8 @@ class Database:
             }
             if "precision_m" not in position_columns:
                 conn.execute("ALTER TABLE position_cache ADD COLUMN precision_m REAL")
+            if "precision_bits" not in position_columns:
+                conn.execute("ALTER TABLE position_cache ADD COLUMN precision_bits INTEGER")
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS user_preferences (
                     node_id TEXT PRIMARY KEY,
@@ -734,24 +736,27 @@ class Database:
         received_at: float,
         seen_count: int = 1,
         precision_m: Optional[float] = None,
+        precision_bits: Optional[int] = None,
     ):
         """Save or update position in persistent cache."""
         with self._get_connection() as conn:
             conn.execute(
                 """
                 INSERT INTO position_cache (
-                    node_id, lat, lon, received_at, seen_count, precision_m, updated_at
+                    node_id, lat, lon, received_at, seen_count, precision_m,
+                    precision_bits, updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                 ON CONFLICT(node_id) DO UPDATE SET
                     lat = excluded.lat,
                     lon = excluded.lon,
                     received_at = excluded.received_at,
                     seen_count = seen_count + 1,
                     precision_m = excluded.precision_m,
+                    precision_bits = excluded.precision_bits,
                     updated_at = CURRENT_TIMESTAMP
             """,
-                (node_id, lat, lon, received_at, seen_count, precision_m),
+                (node_id, lat, lon, received_at, seen_count, precision_m, precision_bits),
             )
             conn.commit()
 
@@ -760,7 +765,7 @@ class Database:
         with self._get_connection() as conn:
             cursor = conn.execute(
                 """
-                SELECT node_id, lat, lon, received_at, seen_count, precision_m
+                SELECT node_id, lat, lon, received_at, seen_count, precision_m, precision_bits
                 FROM position_cache
                 WHERE node_id = ?
             """,
@@ -773,7 +778,7 @@ class Database:
         """Load all positions from persistent cache."""
         with self._get_connection() as conn:
             cursor = conn.execute("""
-                SELECT node_id, lat, lon, received_at, seen_count, precision_m
+                SELECT node_id, lat, lon, received_at, seen_count, precision_m, precision_bits
                 FROM position_cache
             """)
             return {row["node_id"]: dict(row) for row in cursor.fetchall()}

@@ -175,6 +175,36 @@ def test_probe_loop_does_not_flag_shutdown(monkeypatch):
     assert not serial.link_failed.is_set()
 
 
+def test_sixteen_bit_position_alerts_once_and_rearms():
+    serial = _serial()
+    serial.send_dm = Mock(return_value=True)
+
+    def packet(packet_id, bits):
+        return {
+            "id": packet_id,
+            "from": 0xAABBCCDD,
+            "decoded": {
+                "portnum": "POSITION_APP",
+                "position": {
+                    "latitudeI": 46923776,
+                    "longitudeI": -740556800,
+                    "precisionBits": bits,
+                },
+            },
+        }
+
+    serial._on_receive_position(packet(1, 16), None)
+    serial._on_receive_position(packet(2, 16), None)
+    assert serial.send_dm.call_count == 1
+    assert "16 bits" in serial.send_dm.call_args[0][1]
+
+    serial._on_receive_position(packet(3, 32), None)
+    assert serial.send_dm.call_count == 1
+
+    serial._on_receive_position(packet(4, 16), None)
+    assert serial.send_dm.call_count == 2
+
+
 def test_probe_thread_stays_off_when_interval_is_zero(monkeypatch):
     monkeypatch.setattr("gateway.meshtastic_serial.SERIAL_PROBE_INTERVAL", 0)
     serial = _serial()

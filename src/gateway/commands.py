@@ -140,6 +140,21 @@ def MSG_REJECT_POOR_PRECISION(meters: int, locale: Optional[str] = None):
     )
 
 
+def MSG_POSITION_16BIT(locale: Optional[str] = None):
+    """The radio's position setting is 16 bits. Waiting outdoors will not fix it."""
+    return (
+        _(
+            "❌ Posición a 16 bits (~730 m). No marca un edificio.\n",
+            locale,
+        )
+        + _(
+            "App: Position → precisión GPS → 32 bits, antes de #osmnote.\n",
+            locale,
+        )
+        + _("⚠️ No envíes datos personales ni emergencias de cualquier tipo.", locale)
+    )
+
+
 def MSG_DUPLICATE(locale: Optional[str] = None, show_warning: bool = True):
     message = _("✅ Reporte recibido (ya estaba registrado).\n", locale)
     if show_warning:
@@ -942,9 +957,16 @@ class CommandProcessor:
                         return recent
                     return "osmnote_reject", MSG_REJECT_STALE_GPS(locale=locale)
 
-            from .config import GPS_PRECISION_CHECK, GPS_PRECISION_MAX_METERS
+            from .config import (
+                GPS_PRECISION_CHECK,
+                GPS_PRECISION_MAX_METERS,
+                POSITION_BITS_ALERT,
+            )
 
             precision_m = getattr(position, "precision_m", None)
+            precision_bits = getattr(position, "precision_bits", None)
+            if GPS_PRECISION_CHECK and precision_bits == POSITION_BITS_ALERT:
+                return "osmnote_reject", MSG_POSITION_16BIT(locale=locale)
             if (
                 GPS_PRECISION_CHECK
                 and precision_m is not None
