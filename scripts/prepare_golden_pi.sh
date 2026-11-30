@@ -15,7 +15,7 @@
 #
 # Usage:
 #   sudo bash scripts/prepare_golden_pi.sh
-#   sudo bash scripts/prepare_golden_pi.sh --tag v0.2.0
+#   sudo bash scripts/prepare_golden_pi.sh --tag v1.0.0
 #   sudo bash scripts/prepare_golden_pi.sh --no-backup-timer
 #   sudo bash scripts/prepare_golden_pi.sh --start-service   # only if Meshtastic is plugged in
 #

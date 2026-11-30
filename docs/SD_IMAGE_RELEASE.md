@@ -26,7 +26,7 @@ GitHub Release assets: *.img.xz + *.sha256
 
 ```bash
 cd osm-mesh-notes-gateway   # o el nombre del clone
-sudo bash scripts/prepare_golden_pi.sh --tag v0.2.0
+sudo bash scripts/prepare_golden_pi.sh --tag v1.0.0
 ```
 
 Por defecto instala también el **timer diario de backup** (systemd, no cron) y deja el servicio **enabled** (arranque automático). Usa `--no-backup-timer` si no lo quieres.
@@ -62,7 +62,7 @@ lsblk
 
 sudo bash scripts/build_sd_image.sh \
   --device /dev/sdX \
-  --version v0.2.0 \
+  --version v1.0.0 \
   --upload \
   --repo OSM-Notes/osm-mesh-notes-gateway
 ```
@@ -70,9 +70,9 @@ sudo bash scripts/build_sd_image.sh \
 Sin subir aún:
 
 ```bash
-sudo bash scripts/build_sd_image.sh --device /dev/sdX --version v0.2.0
+sudo bash scripts/build_sd_image.sh --device /dev/sdX --version v1.0.0
 # Artefactos en ./dist/
-gh release upload v0.2.0 dist/*.img.xz dist/*.sha256 --repo OSM-Notes/osm-mesh-notes-gateway
+gh release upload v1.0.0 dist/*.img.xz dist/*.sha256 --repo OSM-Notes/osm-mesh-notes-gateway
 ```
 
 Requisitos en el PC: `dd`, `xz`, `sha256sum`; para `--upload`: [GitHub CLI](https://cli.github.com/) (`gh auth login`).

@@ -7,17 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-30
+
+First stable release for field deployment. Package metadata, the spec header, and the published tag match this version. The prebuilt microSD image is not part of the tag: it is captured from a Raspberry Pi and uploaded later to this GitHub Release.
+
 ### Added
 - Arrival line on the OSM note when the in-memory track is a clear walk up to the pin (`approach_text`: eight cardinals and distance rounded to 10 m). The pin stays on the reporter. A short, drifted, fast, or jumped segment omits the line and still publishes the note. Field instructions: within about 10 steps just describe; otherwise walk closer or write distance and side.
 - `#osmuser` sets an optional 16-character team label. It is snapshotted onto each new note and appended after the project attribution. It is not an OSM account name. The reply warns that the label is published.
 - Dashboard map: notes, a 6-hour in-memory position track (not written to SQLite), and a local OpenMapTiles PMTiles archive when `MAP_PMTILES_PATH` exists. OpenFreeMap is the browser fallback. Admin steps are in `docs/manuals/admin.html`.
+- Offline HTML manuals for the Pi admin, field reporters, and a live demo (`docs/manuals/`).
 - `AGENTS.md` — short maintainer/agent contract (closed decisions, module map, verification).
 - Report shortcuts (`#osmnote derrumbe` and five other field phrases) expand to a canonical sentence and keep any extra words.
 - GPS accuracy from Meshtastic `precision_bits`, HDOP, or PDOP rejects a fix worse than `GPS_PRECISION_MAX_METERS` (default 100). Packets without those fields are unchanged.
+- A node whose position stays at 16 bits gets one log line and one DM. `#osmnote` from that fix is rejected until the app reports a finer precision.
 - Notes that exhaust permanent OSM retries move to status `failed`. `#osmretry` requeues the owner's notes from the mesh.
 - Read-only LAN dashboard on port 8080 (queue, published notes, OSM reachability).
 - Optional `OSM_OAUTH_TOKEN` so notes are attributed to an OSM account. Anonymous POST remains the default.
 - `#osmlang` accepts whatever locale catalogs exist on disk. Hardware watchdog drop-in is documented and not enabled by default.
+- If the gateway USB radio stops answering a local probe, the process exits. systemd resets that USB device and starts the service again. Silence on the mesh does not count.
 
 ### Changed
 - Multi-part DM delays are now **3.0 s** between ACK parts and **3.5 s** between command-response parts (`notifications.py`), above the 2 s delay shipped in 0.2.0.
@@ -26,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `DATA_DIR` creation failure no longer silently relocates to a temp path outside pytest.
 - CI: removed the always-green optional mypy job; pre-commit keeps Black as the only formatter (no `ruff-format`).
 - SQLite timestamps use timezone-aware UTC and an explicit `sqlite3` datetime adapter (Python 3.12+ deprecation).
+
+### Fixed
+- Builtin generics (`set[str]`, `list[str]`) crashed imports on Python 3.8. Annotations in the i18n module and its tests use `typing.Set` and `typing.List`.
 
 ## [0.2.0] - 2026-08-12
 

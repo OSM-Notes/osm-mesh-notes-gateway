@@ -1,7 +1,7 @@
 # Especificación del OSM Mesh Notes Gateway
 
 **Estado**: Canónica (refleja el comportamiento implementado en el código).  
-**Versión del software**: 0.2.0  
+**Versión del software**: 1.0.0  
 **Fuente de verdad**: este documento + `src/gateway/config.py` para constantes numéricas.
 
 Si la documentación y el código divergen, **actualizar este documento y el código juntos**. La sección 17 resume el MVP histórico (ya no normativo); no incluye el prompt completo de bootstrap.

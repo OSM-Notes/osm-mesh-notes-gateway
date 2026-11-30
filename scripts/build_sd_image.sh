@@ -7,8 +7,8 @@
 # DANGER: --device must be the SD card (e.g. /dev/sdb), NEVER your system disk.
 #
 # Usage:
-#   sudo bash scripts/build_sd_image.sh --device /dev/sdb --version v0.2.0
-#   sudo bash scripts/build_sd_image.sh --device /dev/sdb --version v0.2.0 \
+#   sudo bash scripts/build_sd_image.sh --device /dev/sdb --version v1.0.0
+#   sudo bash scripts/build_sd_image.sh --device /dev/sdb --version v1.0.0 \
 #        --upload --repo OSM-Notes/osm-mesh-notes-gateway
 #
 # Requires: dd, xz, sha256sum; for --upload: gh (GitHub CLI) authenticated.
@@ -62,7 +62,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$DEVICE" ] || [ -z "$VERSION" ]; then
-  echo "Usage: sudo $0 --device /dev/sdX --version v0.2.0 [--upload] [--repo owner/name]" >&2
+  echo "Usage: sudo $0 --device /dev/sdX --version v1.0.0 [--upload] [--repo owner/name]" >&2
   exit 2
 fi
 

@@ -32,10 +32,10 @@ No es un ISO de CD. Es una **imagen completa de la microSD** del Raspberry Pi:
 
 ```bash
 # En la Pi, tras git clone / checkout del tag:
-sudo bash scripts/prepare_golden_pi.sh --tag v0.2.0 --with-backup-timer
+sudo bash scripts/prepare_golden_pi.sh --tag v1.0.0 --with-backup-timer
 
 # En un PC Linux, con la microSD insertada:
-sudo bash scripts/build_sd_image.sh --device /dev/sdX --version v0.2.0 --upload
+sudo bash scripts/build_sd_image.sh --device /dev/sdX --version v1.0.0 --upload
 ```
 
 Hasta tener el `.img.xz` en Releases, el equivalente operativo es: preparar la SD **en casa** con git+install, probarla, y llevar esa SD al terreno.

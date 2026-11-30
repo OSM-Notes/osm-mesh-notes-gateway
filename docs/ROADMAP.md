@@ -22,7 +22,7 @@ Los hashes de la columna Commit son de este repositorio. Un ítem Hecho cita el 
 | Script de salud operativa | Hecho | `44e9d94` | `scripts/health_check.sh` |
 | Modo entrenamiento documentado (`DRY_RUN`) | Hecho (código ya existía) | `1affae6` (código); `44e9d94` (ADOPTION §4); aviso en `#osmstatus` en `15ced85` | ADOPTION §4 |
 | Ética / do-no-harm operativa | Hecho (documento) | `44e9d94` | ADOPTION §5. No hay código asociado |
-| Checklist de release versionado | Hecho (proceso) | `44e9d94` | El texto vive en § Release de este archivo. El tag publicado sigue siendo solo `v0.1.0`; `cb77008` redactó el changelog 0.2.0 y no creó el tag |
+| Checklist de release versionado | Hecho (proceso) | `44e9d94` | El texto vive en § Release de este archivo. El tag de la versión desplegable es `v1.0.0`. Antes solo existía `v0.1.0`; `[0.2.0]` quedó en el changelog sin tag |
 | Informe de misión + export CSV/JSON | Hecho | `15ced85` | `scripts/mission_report.sh`, `scripts/export_notes.sh` |
 | Backup DB + timer diario opcional | Hecho | `15ced85` | `scripts/backup_db.sh`, `install_backup_timer.sh`, `systemd/lora-osmnotes-backup.*` |
 | Imagen microSD preconfigurada + checksum | Scripts listos; artefacto pendiente | `15ced85` | `prepare_golden_pi.sh` + `build_sd_image.sh` + [SD_IMAGE_RELEASE.md](SD_IMAGE_RELEASE.md). Al generarse se publica como asset del GitHub Release (`*.img.xz` + `*.sha256`), repo por defecto `OSM-Notes/osm-mesh-notes-gateway`. No va al git ni a otro hosting |
