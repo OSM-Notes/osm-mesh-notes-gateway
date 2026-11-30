@@ -2,6 +2,7 @@
 
 import logging
 import re
+import unicodedata
 from datetime import datetime
 from typing import Optional, Tuple
 
@@ -16,7 +17,7 @@ from .config import (
 )
 from .database import Database
 from .geocoding import GeocodingService
-from .i18n import _
+from .i18n import _, available_languages
 from .position_cache import PositionCache
 from .rate_limiter import RateLimiter
 
@@ -108,6 +109,15 @@ def MSG_REJECT_STALE_GPS(locale: Optional[str] = None):
     )
 
 
+def MSG_REJECT_POOR_PRECISION(meters: int, locale: Optional[str] = None):
+    return _(
+        "❌ La precisión del GPS es mala ({meters} m). Espera al aire libre y reenvía.\n",
+        locale,
+    ).format(meters=meters) + _(
+        "⚠️ No envíes datos personales ni emergencias de cualquier tipo.", locale
+    )
+
+
 def MSG_DUPLICATE(locale: Optional[str] = None, show_warning: bool = True):
     message = _("✅ Reporte recibido (ya estaba registrado).\n", locale)
     if show_warning:
@@ -119,7 +129,12 @@ def MSG_HELP(locale: Optional[str] = None):
     return (
         _("ℹ️ Comandos disponibles:\n\n", locale)
         + _("• #osmnote <mensaje> - Crear nota OSM\n", locale)
+        + _(
+            "• Atajos: derrumbe, via cerrada, puente danado, inundacion, escombros, punto de agua\n",
+            locale,
+        )
         + _("• #osmstatus - Ver estado del gateway\n", locale)
+        + _("• #osmretry [Q-id] - Reintentar notas fallidas\n", locale)
         + _("• #osmcount - Ver conteo de notas\n", locale)
         + _("• #osmlist [n] - Listar últimas notas\n", locale)
         + _("• #osmqueue - Ver tamaño de cola\n", locale)
@@ -146,14 +161,25 @@ def MSG_MORE_HELP(locale: Optional[str] = None):
         + _("📝 #osmnote <mensaje>\n", locale)
         + _("Crea una nota en OpenStreetMap con tu ubicación GPS.\n", locale)
         + _("El mensaje debe tener máximo 200 caracteres.\n", locale)
-        + _("Requiere GPS activo y posición reciente (<2 min).\n\n", locale)
+        + _("Requiere GPS activo y posición reciente (<2 min).\n", locale)
+        + _(
+            "Atajo: #osmnote derrumbe [detalle] escribe una frase fija y conserva el resto.\n",
+            locale,
+        )
+        + _(
+            "Atajos: derrumbe, via cerrada, puente danado, inundacion, escombros, punto de agua.\n\n",
+            locale,
+        )
         + _("📊 #osmstatus\n", locale)
         + _("Muestra el estado del gateway:\n", locale)
         + _("• Si hay conexión a Internet\n", locale)
         + _("• Cola total y personal\n", locale)
         + _("• Notas enviadas/creadas hoy\n", locale)
         + _("• Edad del último envío exitoso\n", locale)
-        + _("• Errores en cola y aviso si DRY_RUN\n\n", locale)
+        + _("• Errores en cola, notas fallidas y aviso si DRY_RUN\n\n", locale)
+        + _("🔁 #osmretry [Q-id]\n", locale)
+        + _("Vuelve a encolar una nota tuya que OSM rechazó de forma definitiva.\n", locale)
+        + _("Sin id, reintenta todas las tuyas. La de otro nodo se rechaza.\n\n", locale)
         + _("📈 #osmcount\n", locale)
         + _("Muestra cuántas notas has creado:\n", locale)
         + _("• Notas creadas hoy\n", locale)
@@ -214,6 +240,48 @@ def MSG_DAILY_BROADCAST(locale: Optional[str] = None):
         + "#osmnote <mensaje>\n"
         + "#osmhelp"
     )
+
+
+def _fold_accents(text: str) -> str:
+    decomposed = unicodedata.normalize("NFD", text)
+    stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+    return stripped.casefold()
+
+
+# Longer phrases first. Each keyword is matched on whole words at the start.
+_REPORT_TEMPLATE_DEFS = (
+    (("punto de agua", "water point"), "Punto de agua."),
+    (("via cerrada", "road closed"), "Vía cerrada. No hay paso."),
+    (("puente danado", "damaged bridge"), "Puente dañado."),
+    (("inundacion", "flood"), "Inundación. Zona con agua sobre la vía."),
+    (("escombros", "debris", "rubble"), "Escombros en la vía."),
+    (("derrumbe", "landslide"), "Derrumbe. Paso bloqueado o estructura caída."),
+)
+
+
+def expand_report_template(text: str, locale: Optional[str] = None) -> str:
+    """Replace a leading field shortcut with its canonical sentence.
+
+    Unknown text is returned unchanged. Extra words after the shortcut are kept.
+    The sentence follows the node's language.
+    """
+    raw = text.strip()
+    words = raw.split()
+    if not words:
+        return raw
+    folded_words = [_fold_accents(word) for word in words]
+    for keywords, msgid in _REPORT_TEMPLATE_DEFS:
+        for keyword in keywords:
+            key_words = _fold_accents(keyword).split()
+            size = len(key_words)
+            if folded_words[:size] != key_words:
+                continue
+            extra = " ".join(words[size:])
+            phrase = _(msgid, locale)
+            if extra:
+                return f"{phrase} {extra}"
+            return phrase
+    return raw
 
 
 class CommandProcessor:
@@ -352,6 +420,9 @@ class CommandProcessor:
         if text_lower == "#osmnodes":
             return self._handle_nodes(user_lang)
 
+        if text_lower == "#osmretry" or text_lower.startswith("#osmretry "):
+            return self._handle_retry(node_id, text, user_lang)
+
         # Check for osmnote
         osmnote_text = self.extract_osmnote(text)
         if osmnote_text is not None:
@@ -431,7 +502,8 @@ class CommandProcessor:
                 sent=gw["sent_today"], created=gw["created_today"]
             )
             + f"{last_sent_line}\n"
-            + _("Errores en cola: {n}", locale).format(n=gw["pending_errors"])
+            + _("Errores en cola: {n}\n", locale).format(n=gw["pending_errors"])
+            + _("Fallidas: {n}", locale).format(n=gw.get("failed", 0))
         )
         if DRY_RUN:
             status_msg += "\n" + _("⚠️ DRY_RUN (no sube a OSM)", locale)
@@ -476,7 +548,12 @@ class CommandProcessor:
 
         lines = [_("📝 Últimas {count} notas:", locale).format(count=len(notes))]
         for note in notes:
-            status_icon = "⏳" if note["status"] in ("pending", "sending") else "✅"
+            if note["status"] == "failed":
+                status_icon = "❌"
+            elif note["status"] in ("pending", "sending"):
+                status_icon = "⏳"
+            else:
+                status_icon = "✅"
             # Parse UTC datetime and convert to server timezone
             created_str = note["created_at"]
             try:
@@ -519,6 +596,28 @@ class CommandProcessor:
             + _("Tu cola: {queue}", locale).format(queue=node_queue)
         )
         return "osmqueue", queue_msg
+
+    def _handle_retry(
+        self, node_id: str, text: str, locale: Optional[str] = None
+    ) -> Tuple[str, str]:
+        """Requeue failed notes owned by this node. Other nodes are rejected."""
+        parts = text.split()
+        if len(parts) == 1:
+            requeued = self.db.requeue_failed_notes_for_node(node_id)
+            if not requeued:
+                return "osmretry", _("❌ No hay notas fallidas para reintentar.", locale)
+            ids = ", ".join(requeued)
+            return "osmretry", _("✅ Reintento pedido: {ids}", locale).format(ids=ids)
+
+        queue_id = parts[1].upper()
+        if not queue_id.startswith("Q-"):
+            queue_id = f"Q-{queue_id}"
+        outcome = self.db.requeue_failed_note(queue_id, node_id)
+        if outcome == "ok":
+            return "osmretry", _("✅ Reintento pedido: {ids}", locale).format(ids=queue_id)
+        if outcome == "not_owner":
+            return "osmretry", _("❌ {qid} no es una nota tuya.", locale).format(qid=queue_id)
+        return "osmretry", _("❌ {qid} no es una nota fallida tuya.", locale).format(qid=queue_id)
 
     def _handle_nodes(self, locale: Optional[str] = None) -> Tuple[str, str]:
         """Handle #osmnodes command - list all known nodes in the mesh."""
@@ -622,7 +721,7 @@ class CommandProcessor:
         # If no language specified, show current language
         if len(parts) == 1:
             current_lang = self.db.get_user_language(node_id)
-            lang_display = "Español" if current_lang == "es" else "English"
+            lang_display = {"es": "Español", "en": "English"}.get(current_lang, current_lang)
             return "osmlang", _("🌐 Idioma actual / Current language: {lang}", locale).format(
                 lang=lang_display
             )
@@ -630,18 +729,19 @@ class CommandProcessor:
         # Parse language parameter
         if len(parts) >= 2:
             new_lang = parts[1].lower().strip()
+            allowed = available_languages()
 
             # Validate language
-            if new_lang not in ["es", "en"]:
-                return "osmlang", _(
-                    "❌ Idioma inválido. Usa: #osmlang es o #osmlang en\nInvalid language. Use: #osmlang es or #osmlang en",
-                    locale,
+            if new_lang not in allowed:
+                codes = " ".join(f"#osmlang {code}" for code in sorted(allowed))
+                return "osmlang", _("❌ Idioma inválido. Opciones: {codes}", locale).format(
+                    codes=codes
                 )
 
             # Change language
             try:
                 self.db.set_user_language(node_id, new_lang)
-                lang_display = "Español" if new_lang == "es" else "English"
+                lang_display = {"es": "Español", "en": "English"}.get(new_lang, new_lang)
                 # Use the new language for the response
                 return "osmlang", _(
                     "✅ Idioma cambiado a {lang} / Language changed to {lang}", new_lang
@@ -652,7 +752,7 @@ class CommandProcessor:
 
         # Fallback
         current_lang = self.db.get_user_language(node_id)
-        lang_display = "Español" if current_lang == "es" else "English"
+        lang_display = {"es": "Español", "en": "English"}.get(current_lang, current_lang)
         return "osmlang", _("🌐 Idioma actual / Current language: {lang}", locale).format(
             lang=lang_display
         )
@@ -686,15 +786,17 @@ class CommandProcessor:
 
         from .position_cache import Position
 
-        # Check message length
+        # Check if text is empty (only hashtag) before expanding a shortcut.
+        if not text or not text.strip():
+            return "osmnote_reject", MSG_FALTA_TEXTO(locale)
+
+        text = expand_report_template(text, locale)
+
+        # Check message length on the text that will be stored and sent.
         if len(text) > MESHTASTIC_MAX_MESSAGE_LENGTH:
             return "osmnote_reject", MSG_REJECT_MESSAGE_TOO_LONG(
                 max_len=MESHTASTIC_MAX_MESSAGE_LENGTH, locale=locale
             )
-
-        # Check if text is empty (only hashtag)
-        if not text or not text.strip():
-            return "osmnote_reject", MSG_FALTA_TEXTO(locale)
 
         text_normalized = self.normalize_text(text)
 
@@ -760,6 +862,18 @@ class CommandProcessor:
                     if recent:
                         return recent
                     return "osmnote_reject", MSG_REJECT_STALE_GPS(locale=locale)
+
+            from .config import GPS_PRECISION_CHECK, GPS_PRECISION_MAX_METERS
+
+            precision_m = getattr(position, "precision_m", None)
+            if (
+                GPS_PRECISION_CHECK
+                and precision_m is not None
+                and precision_m > GPS_PRECISION_MAX_METERS
+            ):
+                return "osmnote_reject", MSG_REJECT_POOR_PRECISION(
+                    meters=int(round(precision_m)), locale=locale
+                )
 
         # Determine if position is approximate
         is_approximate = use_message_position

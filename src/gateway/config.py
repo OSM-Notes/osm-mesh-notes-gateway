@@ -56,6 +56,19 @@ DRY_RUN = os.getenv("DRY_RUN", "false").lower() == "true"
 # Default: false (GPS validation enabled)
 GPS_VALIDATION_DISABLED = os.getenv("GPS_VALIDATION_DISABLED", "false").lower() == "true"
 
+# Reject a fresh-looking fix when the radio reports accuracy worse than this.
+# Missing precision is not a rejection: older firmware omits HDOP and precision_bits.
+GPS_PRECISION_CHECK = os.getenv("GPS_PRECISION_CHECK", "true").lower() == "true"
+GPS_PRECISION_MAX_METERS = float(os.getenv("GPS_PRECISION_MAX_METERS", "100"))
+
+# Optional OSM OAuth2 bearer. Empty keeps the anonymous Notes API POST.
+OSM_OAUTH_TOKEN = os.getenv("OSM_OAUTH_TOKEN", "").strip()
+
+# Read-only LAN dashboard. Bind stays off the public Internet by operator choice.
+DASHBOARD_ENABLED = os.getenv("DASHBOARD_ENABLED", "true").lower() == "true"
+DASHBOARD_HOST = os.getenv("DASHBOARD_HOST", "0.0.0.0")
+DASHBOARD_PORT = int(os.getenv("DASHBOARD_PORT", "8080"))
+
 # Logging
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 

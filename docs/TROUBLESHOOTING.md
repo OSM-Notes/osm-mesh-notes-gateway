@@ -70,14 +70,14 @@ sudo usermod -a -G dialout $USER
 
 **Síntoma:** La nota se crea en OSM pero el pin está muy lejos del lugar real (p. ej. 1–2 km).
 
-**Causa:** El T-Echo (u otro dispositivo con GPS) puede enviar una posición de baja calidad: primera fijación (“cold start”), cielo obstruido, interior o multipath. El gateway usa la última posición recibida y **no filtra por precisión** (HDOP/satelites), así que acepta cualquier coordenada válida.
+**Causa:** El T-Echo (u otro dispositivo con GPS) puede enviar una posición de baja calidad: primera fijación (“cold start”), cielo obstruido, interior o multipath. Si el paquete trae `precision_bits`, HDOP o PDOP y la incertidumbre supera `GPS_PRECISION_MAX_METERS` (100 m por defecto), el gateway rechaza el `#osmnote`. Si el firmware no manda precisión, acepta la coordenada cuando no es (0, 0) y la edad cabe en 120 s.
 
 **Qué hacer (en el dispositivo / uso):**
 
 1. **Esperar una buena fijación antes de enviar**
    - 30–60 segundos al aire libre alcanzan para un primer fix.
    - Para confiar en el pin, deja el T-Echo **al aire libre, con cielo despejado**, 1–2 minutos antes de enviar `#osmnote`. La primera fijación suele estar a cientos de metros.
-   - El gateway no mira HDOP ni el número de satélites: acepta la coordenada si no es (0, 0) y la edad del paquete cabe en 120 s.
+   - Si el rechazo dice que la precisión es mala, espera al aire libre y reenvía. `GPS_PRECISION_CHECK=false` desactiva ese filtro.
 
 2. **Comprobar en la app Meshtastic**
    - Conecta el teléfono al T-Echo por Bluetooth y abre la app Meshtastic.
@@ -94,7 +94,7 @@ sudo usermod -a -G dialout $USER
 
 **Dos nodos parecidos (ej. …a9a0 y …a0a9), uno en tu posición y otro en la errónea:** Suele ser el **gateway** (Heltec, en casa) y el **T-Echo** (en campo). El que está en “tu” posición es el gateway; el que está a 2 km es el T-Echo con GPS malo o posición vieja. En la app Meshtastic puedes ver el node ID del T-Echo (Configuración / nodo) para confirmar cuál es cuál. El gateway normaliza los node_id a 8 hex en minúscula (`!xxxxxxxx`) para que el mismo dispositivo no aparezca dos veces por formato distinto; si aun así ves dos IDs que solo cambian en los últimos caracteres (a9a0 vs a0a9), son dos nodos distintos (gateway + T-Echo).
 
-**Nota técnica:** El protocolo Meshtastic incluye HDOP/precisión en los paquetes de posición; el gateway actual no los usa para rechazar posiciones malas. Una mejora futura sería opcionalmente rechazar o advertir cuando la precisión sea peor que un umbral (p. ej. HDOP alto o precisión > 100 m).
+**Nota técnica:** `HDOP` y `PDOP` llegan en centésimas. `gps_accuracy` está en milímetros y se multiplica por el DOP; si falta, se usa el valor por defecto del protobuf (unos 3 m) solo cuando hay DOP. `precision_bits` 0 o 32 es precisión completa. Otro valor trunca `latitude_i`: el paso es `2**(32-bits)` unidades de 1e-7 grados. Si hay varias cifras, se usa la peor. Un paquete sin ninguna de esas claves no se rechaza por precisión.
 
 ### No se reciben mensajes
 

@@ -125,11 +125,12 @@ class OSMWorker:
             logger.info(f"Sending note to OSM: ({lat}, {lon}) - {text[:50]}...")
 
             # The .json suffix asks for a JSON response. The body is form fields.
-            response = requests.post(
-                OSM_API_URL,
-                data=payload,
-                timeout=10,
-            )
+            # A bearer token attributes the note to that OSM user. The token is
+            # never written to the log.
+            request_kwargs: Dict[str, Any] = {"data": payload, "timeout": 10}
+            if config.OSM_OAUTH_TOKEN:
+                request_kwargs["headers"] = {"Authorization": f"Bearer {config.OSM_OAUTH_TOKEN}"}
+            response = requests.post(OSM_API_URL, **request_kwargs)
 
             self.last_send_time = time.time()
 
@@ -185,6 +186,8 @@ class OSMWorker:
         # Common OSM API errors
         if status_code == 400:
             return "Solicitud inválida (coordenadas o texto incorrectos)"
+        elif status_code == 401:
+            return "Token OSM rechazado"
         elif status_code == 403:
             return "Acceso denegado (posible rate limiting)"
         elif status_code == 429:

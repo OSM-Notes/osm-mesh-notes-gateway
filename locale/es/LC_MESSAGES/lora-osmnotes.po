@@ -413,3 +413,70 @@ msgstr "• Número de veces que se ha visto\n\n"
 
 msgid "Útil para validar conectividad entre dispositivos.\n\n"
 msgstr "Útil para validar conectividad entre dispositivos.\n\n"
+
+msgid "❌ La precisión del GPS es mala ({meters} m). Espera al aire libre y reenvía.\n"
+msgstr "❌ La precisión del GPS es mala ({meters} m). Espera al aire libre y reenvía.\n"
+
+msgid "• Atajos: derrumbe, via cerrada, puente danado, inundacion, escombros, punto de agua\n"
+msgstr "• Atajos: derrumbe, via cerrada, puente danado, inundacion, escombros, punto de agua\n"
+
+msgid "• #osmretry [Q-id] - Reintentar notas fallidas\n"
+msgstr "• #osmretry [Q-id] - Reintentar notas fallidas\n"
+
+msgid "Atajo: #osmnote derrumbe [detalle] escribe una frase fija y conserva el resto.\n"
+msgstr "Atajo: #osmnote derrumbe [detalle] escribe una frase fija y conserva el resto.\n"
+
+msgid "Atajos: derrumbe, via cerrada, puente danado, inundacion, escombros, punto de agua.\n\n"
+msgstr "Atajos: derrumbe, via cerrada, puente danado, inundacion, escombros, punto de agua.\n\n"
+
+msgid "• Errores en cola, notas fallidas y aviso si DRY_RUN\n\n"
+msgstr "• Errores en cola, notas fallidas y aviso si DRY_RUN\n\n"
+
+msgid "🔁 #osmretry [Q-id]\n"
+msgstr "🔁 #osmretry [Q-id]\n"
+
+msgid "Vuelve a encolar una nota tuya que OSM rechazó de forma definitiva.\n"
+msgstr "Vuelve a encolar una nota tuya que OSM rechazó de forma definitiva.\n"
+
+msgid "Sin id, reintenta todas las tuyas. La de otro nodo se rechaza.\n\n"
+msgstr "Sin id, reintenta todas las tuyas. La de otro nodo se rechaza.\n\n"
+
+msgid "Punto de agua."
+msgstr "Punto de agua."
+
+msgid "Vía cerrada. No hay paso."
+msgstr "Vía cerrada. No hay paso."
+
+msgid "Puente dañado."
+msgstr "Puente dañado."
+
+msgid "Inundación. Zona con agua sobre la vía."
+msgstr "Inundación. Zona con agua sobre la vía."
+
+msgid "Escombros en la vía."
+msgstr "Escombros en la vía."
+
+msgid "Derrumbe. Paso bloqueado o estructura caída."
+msgstr "Derrumbe. Paso bloqueado o estructura caída."
+
+msgid "Errores en cola: {n}\n"
+msgstr "Errores en cola: {n}\n"
+
+msgid "Fallidas: {n}"
+msgstr "Fallidas: {n}"
+
+msgid "❌ Idioma inválido. Opciones: {codes}"
+msgstr "❌ Idioma inválido. Opciones: {codes}"
+
+msgid "❌ No hay notas fallidas para reintentar."
+msgstr "❌ No hay notas fallidas para reintentar."
+
+msgid "✅ Reintento pedido: {ids}"
+msgstr "✅ Reintento pedido: {ids}"
+
+msgid "❌ {qid} no es una nota tuya."
+msgstr "❌ {qid} no es una nota tuya."
+
+msgid "❌ {qid} no es una nota fallida tuya."
+msgstr "❌ {qid} no es una nota fallida tuya."
+

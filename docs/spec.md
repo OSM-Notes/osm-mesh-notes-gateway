@@ -116,6 +116,7 @@ Decisión cerrada: `POS_MAX = 120` (no 60). Motivo: broadcast mínimo de posici�
 | Edad > `POS_MAX` | Rechazar (GPS viejo) |
 | `POS_GOOD` < edad ≤ `POS_MAX` | Aceptar + prefijo `[posición aproximada]` |
 | edad ≤ `POS_GOOD` | Aceptar normal |
+| Precisión conocida peor que `GPS_PRECISION_MAX_METERS` (100 m) | Rechazar. Si el paquete no trae `precision_bits` ni HDOP/PDOP, se acepta igual que antes |
 | Posición solo desde `node_info` (sin POSITION reciente) | Aceptar como aproximada; **no** actualizar cache |
 
 ### 7.3 Regla crítica de implementación
@@ -164,7 +165,8 @@ Todas las respuestas de comandos van por **DM**.
 
 | Comando | Comportamiento |
 |---------|----------------|
-| `#osmnote <texto>` | Crear/encolar nota (variantes abajo) |
+| `#osmnote <texto>` | Crear/encolar nota (variantes y atajos abajo) |
+| `#osmretry [Q-id]` | Reencolar notas `failed` del mismo nodo |
 | `#osmhelp` | Ayuda + tips de configuración |
 | `#osmmorehelp` | Ayuda extendida |
 | `#osmstatus` | Gateway activo, Internet, cola total/tuyas, enviadas y creadas hoy, último envío, errores en cola |
@@ -175,6 +177,10 @@ Todas las respuestas de comandos van por **DM**.
 | `#osmlang [es\|en]` | Ver/cambiar idioma del nodo |
 
 Variantes de nota: `#osmnote`, `#osmnotes`, `#osm-note`, `#osm-notes`, `#osm_note`, `#osm_notes` (word boundary; `#osmnotetest` no cuenta).
+
+Atajos de texto, solo si la primera palabra (o las primeras) coincide: `derrumbe`, `via cerrada`, `puente danado`, `inundacion`, `escombros`, `punto de agua` (y el equivalente en inglés: `landslide`, `road closed`, `damaged bridge`, `flood`, `debris`, `water point`). `Puente agrietado` no es atajo: no empieza por `puente danado`. Se sustituyen por una frase fija en el idioma del nodo y se conserva el resto. Un texto que no empieza por un atajo no cambia. La frase más el detalle no puede pasar de 200 caracteres.
+
+`#osmretry` sin id reencola todas las `failed` de ese nodo. Con id, solo esa. Otro nodo recibe rechazo. La fila vuelve a `pending`, se borra `last_error` y `notified_failed` queda en 0.
 
 Reglas:
 - Solo hashtag sin texto → rechazo “falta texto”
@@ -227,7 +233,7 @@ Ruta por defecto: `/var/lib/lora-osmnotes/gateway.db` (`DATA_DIR`).
 
 ### 11.1 Tabla `notes`
 
-Campos: `id`, `local_queue_id` (`Q-0001`), `node_id`, `created_at` (UTC), `lat`, `lon`, `text_original`, `text_normalized`, `status` (`pending`|`sending`|`sent`), `osm_note_id`, `osm_note_url`, `sent_at`, `last_error`, `notified_sent`, `notified_failed`.
+Campos: `id`, `local_queue_id` (`Q-0001`), `node_id`, `created_at` (UTC), `lat`, `lon`, `text_original`, `text_normalized`, `status` (`pending`|`sending`|`sent`|`failed`), `osm_note_id`, `osm_note_url`, `sent_at`, `last_error`, `notified_sent`, `notified_failed`.
 
 `sending` es el reclamo atómico de un POST en curso. El envío inmediato y el worker solo envían si ese UPDATE cambia una fila. Al arrancar el proceso, las filas que quedaron en `sending` vuelven a `pending`.
 
@@ -250,7 +256,8 @@ PRAGMAs: `WAL`, `synchronous=FULL`.
 - Endpoint: `POST https://api.openstreetmap.org/api/0.6/notes.json`
 - Fallo transitorio (sin conexión, timeout, HTTP 429, HTTP 5xx): un intento por nota en esa pasada. No avanza el contador permanente, no duerme 60 s y la nota sigue `pending`. El siguiente ciclo del worker vuelve a intentar. Un corte de horas o días no agota la cola.
 - Fallo definitivo (HTTP 400, y HTTP 403 que no sea rate limit): hasta `OSM_MAX_RETRIES` = 3 en la misma pasada; `OSM_RETRY_DELAY_SECONDS` = 60 s solo entre esos fallos de esa nota. No hay esa pausa entre notas que tuvieron éxito
-- En un fallo definitivo, `last_error` persiste `… (intento n/N)`. `(intento 3/3)` evita nuevos intentos, también en un proceso nuevo, hasta intervención. Esas filas no entran en el `LIMIT` de la pasada, así que no tapan una nota más nueva
+- En un fallo definitivo, `last_error` persiste `… (intento n/N)`. Al llegar a `(intento 3/3)` el estado pasa a `failed`. Esas filas no entran en el `LIMIT` de la pasada. `#osmretry` las devuelve a `pending`
+- `OSM_OAUTH_TOKEN` vacío: POST anónimo. Con token, cabecera `Authorization: Bearer`. HTTP 401 es fallo definitivo (no se reintenta en bucle). El token no se escribe en el log
 - El envío inmediato que falla por red no escribe el contador permanente
 - El DM de fallo por reintentos agotados se recuerda con `notified_failed` y no reutiliza `notified_sent`. Un fallo transitorio no dispara ese DM
 
@@ -279,6 +286,7 @@ Timezone por defecto: `America/Bogota` (`TZ`).
 - Comandos informativos y ACKs solo por DM
 - Nombre de nodo gateway recomendado: `osm-notes-bot`
 - No almacenar PII deliberadamente; las notas OSM son públicas
+- El tablero HTML (`DASHBOARD_ENABLED`, puerto `DASHBOARD_PORT` 8080) es solo lectura en la LAN. No crea ni reintenta notas. No exponer ese puerto a Internet
 
 ---
 

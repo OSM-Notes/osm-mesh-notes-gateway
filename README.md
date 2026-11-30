@@ -238,6 +238,7 @@ Los usuarios pueden enviar comandos desde la app Meshtastic:
 | `#osmqueue` | Tamaño de cola total y del nodo |
 | `#osmnodes` | Lista nodos conocidos en la red mesh |
 | `#osmlang [es\|en]` | Ver o cambiar idioma de los mensajes |
+| `#osmretry [Q-id]` | Reintenta notas tuyas en estado fallido |
 
 Variantes aceptadas para `#osmnote`: `#osmnotes`, `#osm-note`, `#osm-notes`, `#osm_note`, `#osm_notes`
 

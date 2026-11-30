@@ -413,3 +413,70 @@ msgstr "• Number of times seen\n\n"
 
 msgid "Útil para validar conectividad entre dispositivos.\n\n"
 msgstr "Useful for validating connectivity between devices.\n\n"
+
+msgid "❌ La precisión del GPS es mala ({meters} m). Espera al aire libre y reenvía.\n"
+msgstr "❌ GPS accuracy is poor ({meters} m). Wait outdoors and send again.\n"
+
+msgid "• Atajos: derrumbe, via cerrada, puente danado, inundacion, escombros, punto de agua\n"
+msgstr "• Shortcuts: derrumbe, via cerrada, puente danado, inundacion, escombros, punto de agua\n"
+
+msgid "• #osmretry [Q-id] - Reintentar notas fallidas\n"
+msgstr "• #osmretry [Q-id] - Retry failed notes\n"
+
+msgid "Atajo: #osmnote derrumbe [detalle] escribe una frase fija y conserva el resto.\n"
+msgstr "Shortcut: #osmnote derrumbe [detail] writes a fixed phrase and keeps the rest.\n"
+
+msgid "Atajos: derrumbe, via cerrada, puente danado, inundacion, escombros, punto de agua.\n\n"
+msgstr "Shortcuts: derrumbe, via cerrada, puente danado, inundacion, escombros, punto de agua.\n\n"
+
+msgid "• Errores en cola, notas fallidas y aviso si DRY_RUN\n\n"
+msgstr "• Queue errors, failed notes, and a DRY_RUN hint\n\n"
+
+msgid "🔁 #osmretry [Q-id]\n"
+msgstr "🔁 #osmretry [Q-id]\n"
+
+msgid "Vuelve a encolar una nota tuya que OSM rechazó de forma definitiva.\n"
+msgstr "Queues again a note of yours that OSM rejected for good.\n"
+
+msgid "Sin id, reintenta todas las tuyas. La de otro nodo se rechaza.\n\n"
+msgstr "With no id, retries all of yours. Someone else's note is rejected.\n\n"
+
+msgid "Punto de agua."
+msgstr "Water point."
+
+msgid "Vía cerrada. No hay paso."
+msgstr "Road closed. No way through."
+
+msgid "Puente dañado."
+msgstr "Damaged bridge."
+
+msgid "Inundación. Zona con agua sobre la vía."
+msgstr "Flood. Water over the road."
+
+msgid "Escombros en la vía."
+msgstr "Debris on the road."
+
+msgid "Derrumbe. Paso bloqueado o estructura caída."
+msgstr "Landslide. Path blocked or structure down."
+
+msgid "Errores en cola: {n}\n"
+msgstr "Queue errors: {n}\n"
+
+msgid "Fallidas: {n}"
+msgstr "Failed: {n}"
+
+msgid "❌ Idioma inválido. Opciones: {codes}"
+msgstr "❌ Invalid language. Options: {codes}"
+
+msgid "❌ No hay notas fallidas para reintentar."
+msgstr "❌ There are no failed notes to retry."
+
+msgid "✅ Reintento pedido: {ids}"
+msgstr "✅ Retry requested: {ids}"
+
+msgid "❌ {qid} no es una nota tuya."
+msgstr "❌ {qid} is not your note."
+
+msgid "❌ {qid} no es una nota fallida tuya."
+msgstr "❌ {qid} is not a failed note of yours."
+

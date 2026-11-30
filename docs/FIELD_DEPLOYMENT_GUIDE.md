@@ -293,6 +293,10 @@ sudo sqlite3 /var/lib/lora-osmnotes/gateway.db "SELECT COUNT(*) FROM notes WHERE
 
 ---
 
+## Watchdog en un puesto con panel solar
+
+Si la Pi puede quedarse semanas sin visita, el watchdog de hardware la reinicia cuando el sistema se cuelga. El procedimiento y el archivo opcional están en ADOPTION.md, sección de resiliencia. No viene activado: hay que copiar `systemd/watchdog-drop-in.conf` a mano. No sustituye el backup de la cola ni una radio desconectada.
+
 ## Notas Adicionales
 
 ### Preparación Antes de Salir

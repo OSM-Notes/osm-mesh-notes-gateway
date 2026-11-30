@@ -18,6 +18,10 @@
 
 Ejemplo: `#osmnote Puente agrietado, solo peatones.`
 
+Atajos (el resto del mensaje se conserva): `derrumbe`, `via cerrada`, `puente danado`, `inundacion`, `escombros`, `punto de agua`.
+
+Si una nota quedó fallida: `#osmretry` o `#osmretry Q-0001`.
+
 **Consejo:** Quick Chat → agrega `#osmnote` → desactiva “Instantly send” (Append).
 
 ### Qué vas a recibir (mensaje directo)
@@ -63,6 +67,8 @@ Las notas en OpenStreetMap son **públicas**. El canal de radio puede ser escuch
 ```
 
 **Tip:** Quick Chat → add `#osmnote` → turn off “Instantly send”.
+
+Shortcuts: `landslide`, `road closed`, `damaged bridge`, `flood`, `debris`, `water point`. Failed note: `#osmretry`.
 
 ### Useful commands
 

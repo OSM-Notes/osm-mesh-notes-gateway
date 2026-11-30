@@ -657,11 +657,15 @@ class MeshtasticSerial:
                 lat = lat_i / 1e7
                 lon = lon_i / 1e7
 
+                from .position_cache import precision_meters_from_packet
+
+                precision_m = precision_meters_from_packet(position_data)
+
                 # Update position cache
                 with self._lock:
                     if self._use_position_cache:
                         # Use PositionCache API
-                        self.position_cache.update(node_id, lat, lon)
+                        self.position_cache.update(node_id, lat, lon, precision_m=precision_m)
                     else:
                         # Use simple dict cache (backward compatibility)
                         self.position_cache[node_id] = {

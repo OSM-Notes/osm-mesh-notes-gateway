@@ -244,6 +244,42 @@ sudo systemctl start lora-osmnotes-backup.service   # prueba inmediata
 | Servicio caído | `Restart=always` + `health_check.sh` |
 | Reloj incorrecto | [TIME_CONFIGURATION.md](TIME_CONFIGURATION.md) |
 | Segunda SD | Llevar una SD ya instalada de repuesto |
+| Pi colgada en un despliegue solar | Watchdog de hardware (abajo). No recupera la cola ni la radio |
+
+### Watchdog de hardware (opcional, despliegues largos)
+
+Sirve cuando la Pi se congela y no hay nadie para desenchufarla. Reinicia el sistema. No reintenta una nota `failed`, no vuelve a enchufar la radio y no repara una SD corrupta: eso sigue siendo el backup.
+
+En Raspberry Pi OS Bookworm la línea va en `/boot/firmware/config.txt` (en imágenes anteriores, `/boot/config.txt`):
+
+```
+dtparam=watchdog=on
+```
+
+systemd solo patea el watchdog si el servicio lo pide. El archivo `systemd/watchdog-drop-in.conf` no se instala solo. Para activarlo:
+
+```bash
+sudo mkdir -p /etc/systemd/system/lora-osmnotes.service.d
+sudo cp systemd/watchdog-drop-in.conf /etc/systemd/system/lora-osmnotes.service.d/watchdog.conf
+sudo systemctl daemon-reload
+sudo systemctl restart lora-osmnotes
+```
+
+Comprobación, con la Pi a mano la primera vez: `wdctl` muestra el dispositivo. Un cuelgue del sistema (no un `kill` del proceso, que systemd ya reinicia con `Restart=always`) debe terminar en reboot sin pulsar nada. Documentación de la placa: [Raspberry Pi watchdog](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#enable-the-watchdog).
+
+### Tablero en el puesto
+
+Con el servicio en marcha, en la red local: `http://<ip-de-la-pi>:8080/`. Muestra notas llegadas, en cola, publicadas (con enlace OSM) y si OpenStreetMap responde. Es solo lectura. `DASHBOARD_ENABLED=false` lo apaga. No abras el puerto 8080 hacia Internet.
+
+### Notas a nombre de la organización
+
+Sin `OSM_OAUTH_TOKEN` las notas siguen anónimas. Para atribuirlas, crea un cliente OAuth2 en openstreetmap.org con la cuenta de la organización, autoriza el permiso de notas y pega el token de acceso en `/var/lib/lora-osmnotes/.env`:
+
+```
+OSM_OAUTH_TOKEN=...
+```
+
+Reinicia el servicio. El token no se escribe en el log. Si OSM responde 401, la nota pasa a `failed` tras los reintentos definitivos; no hay un bucle infinito. Quitar la variable vuelve al POST anónimo.
 
 ---
 
@@ -306,7 +342,8 @@ Checklist completo: sección *Release* en [ROADMAP.md](ROADMAP.md).
 1. Copiar `locale/es/LC_MESSAGES/lora-osmnotes.po` → `locale/<code>/...`
 2. Traducir `msgstr`
 3. Compilar `.mo`
-4. Extender validación en `database.set_user_language` / `#osmlang` si se quiere exponer el código nuevo
+4. `#osmlang` y `set_user_language` aceptan el código en cuanto existe el `.po`. No hay que editar una lista en el código.
+5. `pytest tests/test_i18n.py::test_shipped_languages_match_catalogs_and_reject_unknown` comprueba que los `msgid` de `es` y `en` coinciden y que un código sin catálogo se rechaza. Al añadir un idioma, el test debe seguir viendo los catálogos que de verdad están en `locale/`.
 
 ---
 

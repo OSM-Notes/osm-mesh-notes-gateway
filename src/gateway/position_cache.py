@@ -11,6 +11,57 @@ from .database import Database
 logger = logging.getLogger(__name__)
 
 
+# One unit of Meshtastic latitude_i / longitude_i is 1e-7 degrees.
+_METERS_PER_LAT_UNIT = 111_320 / 1e7
+
+
+def _optional_int(data: Dict, *keys: str) -> Optional[int]:
+    """First present integer field, or None when every key is missing."""
+    for key in keys:
+        if key not in data or data[key] is None:
+            continue
+        try:
+            return int(data[key])
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def precision_meters_from_packet(position_data: Optional[Dict]) -> Optional[float]:
+    """Meters of horizontal uncertainty reported by a Meshtastic position, if any.
+
+    ``precision_bits`` 0 and 32 mean full precision (the integer coordinate is
+    not truncated). Other values keep the top bits of ``latitude_i`` and zero
+    the rest, so the step is ``2**(32-bits)`` units.
+
+    ``HDOP`` and ``PDOP`` are in 1/100. ``gps_accuracy`` is millimeters and is
+    multiplied by DOP. When DOP is present and ``gps_accuracy`` is not, the
+    protobuf default of about 3 m (3000 mm) is used. A packet with neither DOP
+    nor a truncated ``precision_bits`` returns None, and the gateway keeps the
+    previous accept/reject rules.
+    """
+    if not position_data:
+        return None
+
+    estimates = []
+    bits = _optional_int(position_data, "precisionBits", "precision_bits")
+    if bits is not None and bits not in (0, 32) and 1 <= bits <= 31:
+        estimates.append((2 ** (32 - bits)) * _METERS_PER_LAT_UNIT)
+
+    dop_hundredths = _optional_int(position_data, "HDOP", "hdop")
+    if dop_hundredths is None or dop_hundredths <= 0:
+        dop_hundredths = _optional_int(position_data, "PDOP", "pdop")
+    if dop_hundredths is not None and dop_hundredths > 0:
+        gps_mm = _optional_int(position_data, "gpsAccuracy", "gps_accuracy")
+        if gps_mm is None or gps_mm <= 0:
+            gps_mm = 3000
+        estimates.append((gps_mm / 1000.0) * (dop_hundredths / 100.0))
+
+    if not estimates:
+        return None
+    return max(estimates)
+
+
 @dataclass
 class Position:
     """GPS position with metadata."""
@@ -19,6 +70,7 @@ class Position:
     lon: float
     received_at: float
     seen_count: int = 1
+    precision_m: Optional[float] = None
 
 
 class PositionCache:
@@ -59,14 +111,19 @@ class PositionCache:
                     lon=pos_data["lon"],
                     received_at=pos_data["received_at"],
                     seen_count=pos_data.get("seen_count", 1),
+                    precision_m=pos_data.get("precision_m"),
                 )
             if db_positions:
                 logger.info(f"Loaded {len(db_positions)} positions from database")
         except Exception as e:
             logger.warning(f"Failed to load positions from database: {e}")
 
-    def update(self, node_id: str, lat: float, lon: float):
-        """Update position for a node (both memory and database)."""
+    def update(self, node_id: str, lat: float, lon: float, precision_m: Optional[float] = None):
+        """Update position for a node (both memory and database).
+
+        ``precision_m`` None clears any previous figure. A packet that omits
+        accuracy must not inherit the last fix's uncertainty.
+        """
         now = time.time()
 
         # Update in-memory cache
@@ -74,6 +131,7 @@ class PositionCache:
             self.positions[node_id].lat = lat
             self.positions[node_id].lon = lon
             self.positions[node_id].received_at = now
+            self.positions[node_id].precision_m = precision_m
             self.positions[node_id].seen_count += 1
             seen_count = self.positions[node_id].seen_count
         else:
@@ -82,16 +140,17 @@ class PositionCache:
                 lon=lon,
                 received_at=now,
                 seen_count=1,
+                precision_m=precision_m,
             )
             seen_count = 1
 
         # Persist to database
         try:
-            self.db.save_position(node_id, lat, lon, now, seen_count)
+            self.db.save_position(node_id, lat, lon, now, seen_count, precision_m=precision_m)
         except Exception as e:
             logger.warning(f"Failed to persist position for {node_id}: {e}")
 
-        logger.debug(f"Updated position for {node_id}: ({lat}, {lon})")
+        logger.debug(f"Updated position for {node_id}: ({lat}, {lon}) precision_m={precision_m}")
 
     def get(self, node_id: str) -> Optional[Position]:
         """Get latest position for a node."""
@@ -108,6 +167,7 @@ class PositionCache:
                     lon=db_pos["lon"],
                     received_at=db_pos["received_at"],
                     seen_count=db_pos.get("seen_count", 1),
+                    precision_m=db_pos.get("precision_m"),
                 )
                 # Add to memory cache for future access
                 self.positions[node_id] = pos

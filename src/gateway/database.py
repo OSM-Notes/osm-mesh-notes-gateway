@@ -77,6 +77,18 @@ class Database:
             }
             if "notified_failed" not in note_columns:
                 conn.execute("ALTER TABLE notes ADD COLUMN notified_failed INTEGER DEFAULT 0")
+            # Rows that already burned the permanent retry budget were left pending.
+            exhausted = f"(intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES})"
+            conn.execute(
+                """
+                UPDATE notes
+                SET status = 'failed'
+                WHERE status = 'pending'
+                  AND last_error IS NOT NULL
+                  AND instr(last_error, ?) > 0
+                """,
+                (exhausted,),
+            )
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS position_cache (
                     node_id TEXT PRIMARY KEY,
@@ -84,9 +96,15 @@ class Database:
                     lon REAL NOT NULL,
                     received_at REAL NOT NULL,
                     seen_count INTEGER DEFAULT 1,
+                    precision_m REAL,
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """)
+            position_columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(position_cache)").fetchall()
+            }
+            if "precision_m" not in position_columns:
+                conn.execute("ALTER TABLE position_cache ADD COLUMN precision_m REAL")
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS user_preferences (
                     node_id TEXT PRIMARY KEY,
@@ -337,14 +355,26 @@ class Database:
                 error_with_retry = f"{error} (intento {retry_count}/{OSM_MAX_RETRIES})"
             else:
                 error_with_retry = error
-            conn.execute(
-                """
-                UPDATE notes
-                SET last_error = ?
-                WHERE local_queue_id = ?
-            """,
-                (error_with_retry, local_queue_id),
-            )
+            if retry_count is not None and retry_count >= OSM_MAX_RETRIES:
+                conn.execute(
+                    """
+                    UPDATE notes
+                    SET last_error = ?,
+                        status = 'failed'
+                    WHERE local_queue_id = ?
+                      AND status IN ('pending', 'sending')
+                """,
+                    (error_with_retry, local_queue_id),
+                )
+            else:
+                conn.execute(
+                    """
+                    UPDATE notes
+                    SET last_error = ?
+                    WHERE local_queue_id = ?
+                """,
+                    (error_with_retry, local_queue_id),
+                )
             conn.commit()
 
     def mark_notified_sent(self, local_queue_id: str):
@@ -503,7 +533,7 @@ class Database:
         (config TZ by default), the same day as get_node_stats.
 
         Returns:
-            pending, sent, created_today, sent_today, pending_errors,
+            pending, sent, created_today, sent_today, pending_errors, failed,
             last_sent_at (str|None), last_osm_note_id (int|None)
         """
         tz, today_local = self._local_calendar_day(timezone)
@@ -530,6 +560,9 @@ class Database:
                   AND last_error IS NOT NULL
                   AND last_error != ''
                 """).fetchone()["c"]
+            failed = conn.execute(
+                "SELECT COUNT(*) AS c FROM notes WHERE status = 'failed'"
+            ).fetchone()["c"]
             last = conn.execute("""
                 SELECT sent_at, osm_note_id FROM notes
                 WHERE status = 'sent' AND sent_at IS NOT NULL
@@ -541,6 +574,7 @@ class Database:
                 "created_today": created_today,
                 "sent_today": sent_today,
                 "pending_errors": pending_errors,
+                "failed": failed,
                 "last_sent_at": last["sent_at"] if last else None,
                 "last_osm_note_id": last["osm_note_id"] if last else None,
             }
@@ -598,41 +632,103 @@ class Database:
     def get_failed_notes_for_notification(self) -> List[Dict[str, Any]]:
         """Get notes that exhausted OSM retries and still need a failure DM.
 
-        Only the final marker ``(intento N/N)`` qualifies. Earlier retries such as
-        ``(intento 1/3)`` stay pending and must not consume notified_sent.
+        Status ``failed`` is set when the permanent attempt counter reaches
+        ``OSM_MAX_RETRIES``. A transient error stays ``pending`` and is not listed.
         """
-        exhausted = f"(intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES})"
+        with self._get_connection() as conn:
+            cursor = conn.execute("""
+                SELECT * FROM notes
+                WHERE status = 'failed'
+                  AND notified_failed = 0
+                ORDER BY created_at ASC
+            """)
+            return [dict(row) for row in cursor.fetchall()]
+
+    def requeue_failed_note(self, local_queue_id: str, node_id: str) -> str:
+        """Move one failed note back to pending. Only the creating node may do it.
+
+        Returns ``ok``, ``missing``, ``not_owner``, or ``not_failed``.
+        """
+        note = self.get_note_by_queue_id(local_queue_id)
+        if not note:
+            return "missing"
+        if note["node_id"] != node_id:
+            return "not_owner"
+        if note["status"] != "failed":
+            return "not_failed"
+        with self._get_connection() as conn:
+            conn.execute(
+                """
+                UPDATE notes
+                SET status = 'pending',
+                    last_error = NULL,
+                    notified_failed = 0
+                WHERE local_queue_id = ?
+                  AND node_id = ?
+                  AND status = 'failed'
+            """,
+                (local_queue_id, node_id),
+            )
+            conn.commit()
+        return "ok"
+
+    def requeue_failed_notes_for_node(self, node_id: str) -> List[str]:
+        """Requeue every failed note created by this node. Returns the queue ids."""
+        with self._get_connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT local_queue_id FROM notes
+                WHERE node_id = ? AND status = 'failed'
+                ORDER BY created_at ASC
+            """,
+                (node_id,),
+            ).fetchall()
+        requeued = []
+        for row in rows:
+            queue_id = row["local_queue_id"]
+            if self.requeue_failed_note(queue_id, node_id) == "ok":
+                requeued.append(queue_id)
+        return requeued
+
+    def get_recent_notes(self, limit: int = 50) -> List[Dict[str, Any]]:
+        """Newest notes across every node, for the read-only dashboard."""
         with self._get_connection() as conn:
             cursor = conn.execute(
                 """
                 SELECT * FROM notes
-                WHERE status = 'pending'
-                  AND last_error IS NOT NULL
-                  AND instr(last_error, ?) > 0
-                  AND notified_failed = 0
-                ORDER BY created_at ASC
+                ORDER BY created_at DESC
+                LIMIT ?
             """,
-                (exhausted,),
+                (limit,),
             )
             return [dict(row) for row in cursor.fetchall()]
 
     def save_position(
-        self, node_id: str, lat: float, lon: float, received_at: float, seen_count: int = 1
+        self,
+        node_id: str,
+        lat: float,
+        lon: float,
+        received_at: float,
+        seen_count: int = 1,
+        precision_m: Optional[float] = None,
     ):
         """Save or update position in persistent cache."""
         with self._get_connection() as conn:
             conn.execute(
                 """
-                INSERT INTO position_cache (node_id, lat, lon, received_at, seen_count, updated_at)
-                VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                INSERT INTO position_cache (
+                    node_id, lat, lon, received_at, seen_count, precision_m, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                 ON CONFLICT(node_id) DO UPDATE SET
                     lat = excluded.lat,
                     lon = excluded.lon,
                     received_at = excluded.received_at,
                     seen_count = seen_count + 1,
+                    precision_m = excluded.precision_m,
                     updated_at = CURRENT_TIMESTAMP
             """,
-                (node_id, lat, lon, received_at, seen_count),
+                (node_id, lat, lon, received_at, seen_count, precision_m),
             )
             conn.commit()
 
@@ -641,7 +737,7 @@ class Database:
         with self._get_connection() as conn:
             cursor = conn.execute(
                 """
-                SELECT node_id, lat, lon, received_at, seen_count
+                SELECT node_id, lat, lon, received_at, seen_count, precision_m
                 FROM position_cache
                 WHERE node_id = ?
             """,
@@ -654,7 +750,7 @@ class Database:
         """Load all positions from persistent cache."""
         with self._get_connection() as conn:
             cursor = conn.execute("""
-                SELECT node_id, lat, lon, received_at, seen_count
+                SELECT node_id, lat, lon, received_at, seen_count, precision_m
                 FROM position_cache
             """)
             return {row["node_id"]: dict(row) for row in cursor.fetchall()}
@@ -692,7 +788,9 @@ class Database:
 
     def set_user_language(self, node_id: str, language: str) -> bool:
         """Set user's preferred language. Returns True if successful."""
-        if language not in ["es", "en"]:
+        from .i18n import available_languages
+
+        if language not in available_languages():
             return False
         with self._get_connection() as conn:
             conn.execute(

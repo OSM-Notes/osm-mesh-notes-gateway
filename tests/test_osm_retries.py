@@ -156,7 +156,7 @@ def test_process_pending_max_retries_exceeded(mock_post, worker, db, monkeypatch
     assert worker.retry_counts[queue_id] == OSM_MAX_RETRIES
 
     note = db.get_note_by_queue_id(queue_id)
-    assert note["status"] == "pending"
+    assert note["status"] == "failed"
     assert f"(intento {OSM_MAX_RETRIES}/{OSM_MAX_RETRIES})" in note["last_error"]
     assert note["notified_sent"] == 0
     assert note["notified_failed"] == 0
@@ -273,7 +273,7 @@ def test_exhausted_notes_do_not_block_newer_pending(mock_post, worker, db, monke
     assert mock_post.call_count == 1
     assert db.get_note_by_queue_id(fresh_id)["status"] == "sent"
     for queue_id in exhausted_ids:
-        assert db.get_note_by_queue_id(queue_id)["status"] == "pending"
+        assert db.get_note_by_queue_id(queue_id)["status"] == "failed"
 
 
 @patch("gateway.osm_worker.requests.post")

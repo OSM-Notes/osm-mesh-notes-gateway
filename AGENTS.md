@@ -14,7 +14,7 @@ Short contract for AI/human maintainers. **Do not duplicate** product rules here
 - Never refresh `position_cache.received_at` when a text message reuses cached lat/lon.
 - Dedup: same `node_id` + normalized text + SQLite `ROUND(..., 4)` on lat/lon + 120 s time bucket. Use SQLite rounding (half away from zero), not Python `round()`.
 - Transient OSM failures (timeout, connection, 429, 5xx) do **not** advance `OSM_MAX_RETRIES`; note stays `pending`.
-- Exhausted permanent failures: `last_error` contains `(intento 3/3)`; stop retrying that row until intervention.
+- Exhausted permanent failures: status `failed` and `last_error` contains `(intento 3/3)`. Stop retrying until `#osmretry` from the owning node (or another intervention that clears the row). Transient failures stay `pending`.
 - `DRY_RUN=true`: no real DMs, no OSM POSTs persisted as `sent`. `send_note()` may return a mock id when called directly; do not persist it.
 - Anti-spam (3/min/node) applies only to Q→Note and exhausted-retry DMs. Replies to the command/ACK the user just sent always go out.
 - Gateway Meshtastic role: `CLIENT_MUTE`. Field nodes: `CLIENT`.
@@ -32,10 +32,11 @@ Short contract for AI/human maintainers. **Do not duplicate** product rules here
 | `meshtastic_serial.py` | USB serial, pubsub, `CLIENT_MUTE` / region, position packets |
 | `position_cache.py` | In-memory + DB GPS age |
 | `main.py` | Orchestration, immediate send, worker loop, NTP correction |
+| `dashboard.py` | Read-only LAN HTML snapshot of the queue |
 
 ## Do not expand without updating spec + ROADMAP
 
-- Do not invent a `failed` status without `docs/spec.md` and `docs/ROADMAP.md`.
+- Status `failed` is in `docs/spec.md` and `docs/ROADMAP.md`. Do not leave an exhausted row as `pending`.
 - Do not persist DRY_RUN mock OSM ids.
 - Out of scope for this product: Ushahidi, photos/multimedia, mobile phone gateway, global multi-gateway dedupe (see `docs/OUT_OF_SCOPE_MOBILE_GATEWAY.md`, `docs/DEDUP_API_EXTENSIONS.md`).
 

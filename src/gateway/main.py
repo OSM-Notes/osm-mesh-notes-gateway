@@ -16,6 +16,7 @@ from .config import (
     TZ,
     WORKER_INTERVAL,
 )
+from .dashboard import DashboardServer
 from .database import Database
 from .meshtastic_serial import MeshtasticSerial
 from .notifications import NotificationManager
@@ -76,6 +77,7 @@ class Gateway:
         self.command_processor = CommandProcessor(self.db, self.position_cache)
         self.osm_worker = OSMWorker(self.db)
         self.notifications = NotificationManager(self.serial, self.db)
+        self.dashboard = DashboardServer(self.db)
 
         # Set up message callback
         self.serial.set_message_callback(self._handle_message)
@@ -148,6 +150,7 @@ class Gateway:
             "osmqueue",
             "osmlang",
             "osmnodes",
+            "osmretry",
         ]:
             if response:
                 self.notifications.send_command_response(node_id, response)
@@ -385,6 +388,7 @@ class Gateway:
         # Start worker thread
         self.worker_thread = threading.Thread(target=self._worker_loop, daemon=True)
         self.worker_thread.start()
+        self.dashboard.start()
 
         logger.info("Gateway started")
 
@@ -405,7 +409,9 @@ class Gateway:
         logger.info("Stopping gateway...")
         self.running = False
 
-        # Stop serial
+        # Stop serial and the read-only dashboard
+        if getattr(self, "dashboard", None) is not None:
+            self.dashboard.stop()
         self.serial.stop()
 
         # Wait for worker thread

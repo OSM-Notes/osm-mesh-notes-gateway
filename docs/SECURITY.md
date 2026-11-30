@@ -137,6 +137,7 @@ Ensure log files are properly secured and rotated.
 5. **Backup database** - Regularly backup `/var/lib/lora-osmnotes/gateway.db`
 6. **Restrict file permissions** - Use appropriate file permissions for all files
 7. **Use DRY_RUN for testing** - Test changes in dry-run mode before production
+8. **Keep the dashboard on the LAN** - port 8080 is read-only but lists note text. Do not forward it to the Internet. `OSM_OAUTH_TOKEN` stays in `.env`, never in git or logs.
 
 ## Reporting Security Issues
 

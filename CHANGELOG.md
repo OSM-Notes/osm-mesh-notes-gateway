@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `AGENTS.md` — short maintainer/agent contract (closed decisions, module map, verification).
+- Report shortcuts (`#osmnote derrumbe` and five other field phrases) expand to a canonical sentence and keep any extra words.
+- GPS accuracy from Meshtastic `precision_bits`, HDOP, or PDOP rejects a fix worse than `GPS_PRECISION_MAX_METERS` (default 100). Packets without those fields are unchanged.
+- Notes that exhaust permanent OSM retries move to status `failed`. `#osmretry` requeues the owner's notes from the mesh.
+- Read-only LAN dashboard on port 8080 (queue, published notes, OSM reachability).
+- Optional `OSM_OAUTH_TOKEN` so notes are attributed to an OSM account. Anonymous POST remains the default.
+- `#osmlang` accepts whatever locale catalogs exist on disk. Hardware watchdog drop-in is documented and not enabled by default.
 
 ### Changed
 - Multi-part DM delays are now **3.0 s** between ACK parts and **3.5 s** between command-response parts (`notifications.py`), above the 2 s delay shipped in 0.2.0.

@@ -1,6 +1,7 @@
 """Tests for internationalization (i18n) functionality."""
 
 import os
+import re
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -201,6 +202,51 @@ def test_locale_dir_exists():
 def test_domain_constant():
     """Test that domain constant is set correctly."""
     assert i18n.DOMAIN == "lora-osmnotes"
+
+
+def _po_msgids(path: Path) -> set[str]:
+    """Non-empty msgid values, including continued lines."""
+    msgids = set()
+    collecting = False
+    chunks: list[str] = []
+
+    def finish():
+        if not collecting:
+            return
+        text = "".join(chunks)
+        if text:
+            msgids.add(text)
+
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("msgid "):
+            finish()
+            collecting = True
+            chunks = re.findall(r'"(.*)"', line)
+            continue
+        if collecting and line.startswith('"'):
+            chunks.extend(re.findall(r'"(.*)"', line))
+            continue
+        finish()
+        collecting = False
+        chunks = []
+    finish()
+    return msgids
+
+
+def test_shipped_languages_match_catalogs_and_reject_unknown(tmp_path):
+    """ADOPTION §10: a language is a .po plus acceptance in #osmlang. No extra locale is invented."""
+    from gateway.database import Database
+
+    found = i18n.available_languages()
+    assert found == {"es", "en"}
+    es_ids = _po_msgids(i18n.LOCALE_DIR / "es" / "LC_MESSAGES" / "lora-osmnotes.po")
+    en_ids = _po_msgids(i18n.LOCALE_DIR / "en" / "LC_MESSAGES" / "lora-osmnotes.po")
+    assert es_ids == en_ids
+    assert "Derrumbe. Paso bloqueado o estructura caída." in es_ids
+
+    db = Database(db_path=tmp_path / "test.db")
+    assert db.set_user_language("node-1", "pt") is False
+    assert db.set_user_language("node-1", "es") is True
 
 
 def test_translation_cache_structure():

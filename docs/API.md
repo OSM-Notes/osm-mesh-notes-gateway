@@ -221,7 +221,7 @@ class Position:
     "lon": float,
     "text_original": str,
     "text_normalized": str,
-    "status": str,  # 'pending' | 'sending' | 'sent'
+    "status": str,  # 'pending' | 'sending' | 'sent' | 'failed'
     "osm_note_id": Optional[int],
     "osm_note_url": Optional[str],
     "sent_at": Optional[str],

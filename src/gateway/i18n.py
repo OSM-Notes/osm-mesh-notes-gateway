@@ -59,6 +59,24 @@ def _get_translation(locale: str) -> gettext.GNUTranslations:
     return _translation_cache[locale]
 
 
+def available_languages() -> set[str]:
+    """Locale codes that ship a gettext catalog in this checkout.
+
+    A new language is a ``locale/<code>/LC_MESSAGES/lora-osmnotes.po`` file.
+    The set is read from disk so ``#osmlang`` and the database accept it
+    without a second hardcoded list.
+    """
+    found: set[str] = set()
+    if LOCALE_DIR.exists():
+        for child in LOCALE_DIR.iterdir():
+            catalog = child / "LC_MESSAGES" / f"{DOMAIN}.po"
+            if child.is_dir() and catalog.is_file():
+                found.add(child.name)
+    if not found:
+        found = {"es", "en"}
+    return found
+
+
 def _(msgid: str, locale: Optional[str] = None) -> str:
     """
     Translate a message.
