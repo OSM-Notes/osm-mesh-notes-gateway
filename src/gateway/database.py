@@ -3,7 +3,7 @@
 import logging
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -18,6 +18,21 @@ from .config import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _utc_now() -> datetime:
+    """Timezone-aware UTC now (replaces deprecated datetime.utcnow)."""
+    return datetime.now(timezone.utc)
+
+
+def _adapt_datetime_iso(value: datetime) -> str:
+    """Store datetimes as UTC ISO strings (Python 3.12+ sqlite3 adapter)."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+sqlite3.register_adapter(datetime, _adapt_datetime_iso)
 
 
 class Database:
@@ -172,7 +187,7 @@ class Database:
                     (
                         local_queue_id,
                         node_id,
-                        datetime.utcnow(),
+                        _utc_now(),
                         lat,
                         lon,
                         text_original,
@@ -198,7 +213,7 @@ class Database:
                     (
                         local_queue_id,
                         node_id,
-                        datetime.utcnow(),
+                        _utc_now(),
                         lat,
                         lon,
                         text_original,
@@ -309,7 +324,7 @@ class Database:
                     sent_at = ?
                 WHERE local_queue_id = ?
             """,
-                (osm_note_id, osm_note_url, datetime.utcnow(), local_queue_id),
+                (osm_note_id, osm_note_url, _utc_now(), local_queue_id),
             )
             conn.commit()
             logger.info(f"Marked note {local_queue_id} as sent (OSM #{osm_note_id})")

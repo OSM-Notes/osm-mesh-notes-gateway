@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `AGENTS.md` — short maintainer/agent contract (closed decisions, module map, verification).
+
+### Changed
+- Multi-part DM delays are now **3.0 s** between ACK parts and **3.5 s** between command-response parts (`notifications.py`), above the 2 s delay shipped in 0.2.0.
+- `#osmhelp` LoRa region tip no longer says “Colombia/LATAM”; it matches `docs/spec.md` §5 (ANZ default for Colombia; not all LATAM; override with `LORA_REGION`).
+- `docs/API.md` dry-run and note/message schemas aligned with implemented behavior (`sending`, no persisted mock OSM id).
+- `DATA_DIR` creation failure no longer silently relocates to a temp path outside pytest.
+- CI: removed the always-green optional mypy job; pre-commit keeps Black as the only formatter (no `ruff-format`).
+- SQLite timestamps use timezone-aware UTC and an explicit `sqlite3` datetime adapter (Python 3.12+ deprecation).
+
 ## [0.2.0] - 2026-08-12
 
 ### Added
@@ -31,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Aligned README, architecture, API, and message-format docs with code (`POS_MAX=120s`, real Meshtastic protobuf stack, full command set).
 - `#osmstatus` connectivity check targets OpenStreetMap instead of Google.
 - **Logging Configuration**: Changed default log level from DEBUG to INFO for production use. Meshtastic library logging is now set to WARNING level to reduce verbosity.
-- **Message Delays**: Increased delay between multi-part messages (e.g., `#osmhelp`) from 1 second to 2 seconds to prevent message loss in the mesh network.
+- **Message Delays**: Increased delay between multi-part messages (e.g., `#osmhelp`) from 1 second to 2 seconds to prevent message loss in the mesh network. (Value at this release; see [Unreleased] for later increases.)
 - **Documentation**: Updated `README.md` and help messages (`#osmhelp`, `#osmmorehelp`) to include `#osmnodes` command documentation.
 
 ### Technical Details

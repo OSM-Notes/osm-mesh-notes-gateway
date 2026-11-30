@@ -25,7 +25,7 @@ Gracias por tu interés en contribuir al proyecto [osm-mesh-notes-gateway](https
 
 ### Requisitos
 
-- Python 3.8+
+- Python 3.8+ (3.8 remains in the CI matrix on purpose for Raspberry Pi / older images; EOL upstream does not change the project floor until a release notes it)
 - Git
 - SQLite3
 

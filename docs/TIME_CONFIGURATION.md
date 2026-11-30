@@ -177,7 +177,7 @@ sudo timedatectl set-timezone America/Bogota
 
 ### Almacenamiento
 
-- Las notas se guardan en **UTC** (`datetime.utcnow()`) en la base de datos
+- Las notas se guardan en **UTC** (`datetime.now(timezone.utc)`) en la base de datos
 - Esto coincide con cómo OSM almacena los timestamps de las notas
 
 ### Visualización
