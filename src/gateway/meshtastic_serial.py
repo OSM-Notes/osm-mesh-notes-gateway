@@ -3,6 +3,7 @@
 import logging
 import threading
 import time
+from collections import deque
 from typing import Any, Callable, Dict, Optional
 
 try:
@@ -87,6 +88,9 @@ class MeshtasticSerial:
         if not self._use_position_cache:
             self.position_cache: Dict[str, Dict[str, Any]] = {}  # node_id -> {lat, lon, timestamp}
         self._lock = threading.Lock()
+        # Same MeshPacket can arrive on meshtastic.receive and a specific topic.
+        self._seen_packet_ids: set = set()
+        self._seen_packet_order: deque = deque()
 
     def set_message_callback(self, callback: Callable[[Dict[str, Any]], None]):
         """Set callback for incoming messages."""
@@ -361,6 +365,28 @@ class MeshtasticSerial:
                 logger.debug(f"Could not unsubscribe from general receive topic: {e}")
         self.disconnect()
 
+    def _packet_id(self, packet) -> Optional[Any]:
+        """Return the MeshPacket id, or None when the library did not provide one."""
+        if not isinstance(packet, dict) or "id" not in packet or packet.get("id") is None:
+            return None
+        return packet.get("id")
+
+    def _claim_packet(self, packet) -> bool:
+        """True the first time this packet id is seen. Packets without an id are not tracked."""
+        packet_id = self._packet_id(packet)
+        if packet_id is None:
+            return True
+        key = (packet.get("from"), packet_id)
+        with self._lock:
+            if key in self._seen_packet_ids:
+                return False
+            self._seen_packet_ids.add(key)
+            self._seen_packet_order.append(key)
+            if len(self._seen_packet_order) > 512:
+                oldest = self._seen_packet_order.popleft()
+                self._seen_packet_ids.discard(oldest)
+            return True
+
     def _on_receive_text(self, packet, interface):
         """Handle received text message from Meshtastic."""
         logger.info(f"Received text packet from Meshtastic: {packet}")
@@ -503,6 +529,12 @@ class MeshtasticSerial:
                 f"Position for {node_id} when processing message: latitude={pos_lat}, longitude={pos_lon}"
             )
 
+            if not self._claim_packet(packet):
+                logger.info(
+                    f"Ignoring duplicate text packet id={self._packet_id(packet)} from {node_id}"
+                )
+                return
+
             # Call callback with message data
             self.message_callback(
                 {
@@ -536,13 +568,28 @@ class MeshtasticSerial:
                 f"Received decoded packet: from={from_id or from_node}, portnum={portnum}, channel={channel}"
             )
 
-            # TEXT_MESSAGE_APP portnum is typically 'TEXT_MESSAGE_APP' or 1
+            # TEXT_MESSAGE_APP portnum is typically 'TEXT_MESSAGE_APP' or 1.
+            # The text topic already delivers these. Forward only when a packet id
+            # lets the handler ignore the second copy. Without an id, forwarding
+            # would create the note and then answer "duplicate".
             if portnum == "TEXT_MESSAGE_APP" or portnum == 1:
+                if self._packet_id(packet) is None:
+                    logger.debug(
+                        "Text packet without id on meshtastic.receive; "
+                        "leaving it to meshtastic.receive.text"
+                    )
+                    return
                 logger.info(
                     f"✅ Detected text message from {from_id or from_node} in general receive topic, forwarding to text handler"
                 )
                 self._on_receive_text(packet, interface)
             elif portnum == "POSITION_APP" or portnum == 3:
+                if self._packet_id(packet) is None:
+                    logger.debug(
+                        "Position packet without id on meshtastic.receive; "
+                        "leaving it to meshtastic.receive.position"
+                    )
+                    return
                 logger.debug(
                     f"Detected position message from {from_id or from_node}, forwarding to position handler"
                 )
@@ -591,6 +638,12 @@ class MeshtasticSerial:
             lon_i = position_data.get("longitudeI")
 
             if lat_i is not None and lon_i is not None:
+                if not self._claim_packet(packet):
+                    logger.debug(
+                        f"Ignoring duplicate position packet id={self._packet_id(packet)} from {node_id}"
+                    )
+                    return
+
                 # Convert from integer (1e-7 degrees) to float
                 lat = lat_i / 1e7
                 lon = lon_i / 1e7

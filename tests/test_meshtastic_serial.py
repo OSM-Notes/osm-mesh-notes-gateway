@@ -1,0 +1,65 @@
+"""Tests for a single handling of packets published on two Meshtastic topics."""
+
+from unittest.mock import Mock
+
+from gateway.meshtastic_serial import MeshtasticSerial
+
+
+def _serial():
+    serial = MeshtasticSerial(position_cache=Mock())
+    serial.running = True
+    serial.interface = None
+    return serial
+
+
+def test_same_text_packet_both_paths_one_callback():
+    """Text topic and meshtastic.receive must process one packet once."""
+    serial = _serial()
+    callback = Mock()
+    serial.set_message_callback(callback)
+    packet = {
+        "id": 42,
+        "from": 0xAABBCCDD,
+        "decoded": {"portnum": "TEXT_MESSAGE_APP", "text": "#osmnote hola"},
+    }
+
+    serial._on_receive_text(packet, None)
+    serial._on_receive_all(packet, None)
+
+    callback.assert_called_once()
+    assert callback.call_args[0][0]["text"] == "#osmnote hola"
+
+    # General topic first, then the text topic: still one callback.
+    other = dict(packet)
+    other["id"] = 43
+    other["decoded"] = {"portnum": 1, "text": "#osmnote otra"}
+    serial._on_receive_all(other, None)
+    serial._on_receive_text(other, None)
+    assert callback.call_count == 2
+
+    # No packet id: the general topic must not forward what the text topic delivers.
+    untracked = {
+        "from": 0xAABBCCDD,
+        "decoded": {"portnum": "TEXT_MESSAGE_APP", "text": "#osmstatus"},
+    }
+    serial._on_receive_text(untracked, None)
+    serial._on_receive_all(untracked, None)
+    assert callback.call_count == 3
+
+
+def test_same_position_packet_both_paths_updates_cache_once():
+    """POSITION_APP from both topics updates the cache a single time."""
+    serial = _serial()
+    packet = {
+        "id": 7,
+        "from": 0xAABBCCDD,
+        "decoded": {
+            "portnum": "POSITION_APP",
+            "position": {"latitudeI": 460970000, "longitudeI": -740817000},
+        },
+    }
+
+    serial._on_receive_position(packet, None)
+    serial._on_receive_all(packet, None)
+
+    serial.position_cache.update.assert_called_once()
