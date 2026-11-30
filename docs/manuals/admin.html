@@ -94,6 +94,7 @@ Meshtastic serial reader started</pre>
   <div class="stop">
     Si lees <code>Failed to connect to /dev/ttyACM0</code>, el programa no está hablando con el Heltec. No sigas con la demo. Revisa el cable, que el puerto exista (<code>ls /dev/ttyACM* /dev/ttyUSB*</code>) y que <code>SERIAL_PORT</code> apunte a ese archivo. Luego <code>sudo systemctl restart lora-osmnotes</code>.
   </div>
+  <p>Si el servicio está activo y deja de entrar tráfico, espera un minuto. El programa le pregunta al propio radio y, si no contesta, sale. systemd resetea ese USB y lo vuelve a arrancar. No hace falta reiniciar la Pi.</p>
   <p>El puerto serie habla el protocolo de Meshtastic. No lo abras con <code>screen</code>: se lo quitas al servicio.</p>
 
   <h3>Chequeo de salud</h3>

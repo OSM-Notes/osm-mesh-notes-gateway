@@ -84,8 +84,13 @@ Comunicación serial con dispositivo Meshtastic.
 - Configura callback para mensajes
 
 **`is_connected()`**
-- Verifica si la interfaz serial sigue activa
-- Retorna: `True` si la conexión responde
+- Mira si la sesión abierta todavía devuelve `getMyNodeInfo()` (dato guardado al conectar)
+- No detecta un USB mudo. Esa comprobación es la sonda del enlace (`SERIAL_PROBE_INTERVAL`)
+
+**Sonda del enlace USB**
+- Cada `SERIAL_PROBE_INTERVAL` segundos escribe un heartbeat nonce 0 y espera cualquier `FromRadio` hasta `SERIAL_PROBE_TIMEOUT`
+- Si no hay respuesta, marca `link_failed` y el proceso sale con código 1
+- systemd ejecuta `lora-osmnotes-reset-usb` como root y vuelve a arrancar el servicio
 
 **`send_dm(node_id, message)`**
 - Envía mensaje directo a nodo
@@ -263,7 +268,7 @@ Worker Thread (every 30s)
 
 ### Excepciones Comunes
 
-- **`serial.SerialException`**: Error de conexión serial → Auto-reconnect
+- **`serial.SerialException`** o sonda sin respuesta: el proceso termina. systemd resetea el USB y reinicia el servicio. No hay reconexión dentro del mismo proceso.
 - **`sqlite3.Error`**: Error de base de datos → Rollback y log
 - **`requests.exceptions.Timeout`**: Timeout OSM API → Mantener pending
 - **`requests.exceptions.ConnectionError`**: Sin Internet → Mantener pending

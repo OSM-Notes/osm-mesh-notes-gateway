@@ -43,7 +43,8 @@ Los hashes de la columna Commit son de este repositorio. Un ítem Hecho cita el 
 | Backup DB + timer | Mitigar corrupción SD de la cola | Hecho | `15ced85` | |
 | Enriquecer `#osmstatus` | Coordinación solo por mesh (sin SSH) | Hecho | `15ced85` | Día calendario de `TZ` afinado en `ef72d7e` |
 | Más idiomas (`.po` + FIELD_CARD) | Operaciones fuera de es/en | Hecho (andamiaje) | `a848af0` (es/en); alta automática en `618a6e1` | Siguen solo `es` y `en`. Un `.po` nuevo basta para que `#osmlang` lo acepte. El test de catálogos está en `tests/test_i18n.py`. No se inventó un tercer idioma |
-| Watchdog HW documentado | Despliegues solares largos | Hecho (documento) | `618a6e1` | ADOPTION, guía de terreno y `systemd/watchdog-drop-in.conf`. No se activa en `install_pi.sh` |
+| Watchdog HW documentado | Despliegues solares largos | Hecho (documento) | `618a6e1` | ADOPTION, guía de terreno y `systemd/watchdog-drop-in.conf`. No se activa en `install_pi.sh`. No cubre un USB mudo |
+| Recuperar radio USB muda | El puesto vuelve a oír sin SSH | Hecho | | Sonda local cada 60 s (`SERIAL_PROBE_INTERVAL`). Si no hay respuesta, el proceso sale. `ExecStopPost` resetea el USB de `SERIAL_PORT` y `Restart=always` arranca de nuevo. El silencio de la malla no cuenta. spec §5.1 |
 
 ---
 

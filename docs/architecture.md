@@ -30,6 +30,7 @@ Comunicación real vía `meshtastic.serial_interface` + pubsub:
 - Aplica `LORA_REGION` (default `ANZ`) al radio USB
 - Si el USB parece un T-Echo (no el Heltec típico del gateway), fija `position_broadcast_secs=60` en ese radio; con Heltec no hace nada
 - `send_dm` / `send_broadcast`
+- Cada 60 s escribe un heartbeat local (nonce 0) y espera respuesta del propio radio. Si no contesta, el proceso termina. systemd resetea ese USB y lo arranca de nuevo. El silencio de la malla no dispara esto.
 
 ### 2. PositionCache (`position_cache.py`)
 

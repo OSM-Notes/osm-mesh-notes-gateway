@@ -4,6 +4,7 @@ import logging
 import os
 import signal
 import subprocess
+import sys
 import threading
 import time
 from datetime import datetime
@@ -384,8 +385,13 @@ class Gateway:
         if released:
             logger.info(f"Requeued {released} notes left in sending by a previous process")
 
-        # Start serial connection
+        # Start serial connection. A missing or dead radio must exit: systemd
+        # resets the USB device and starts this process again.
         self.serial.start()
+        if not self.serial.running:
+            logger.error("Meshtastic radio is not connected. Exiting so systemd can retry.")
+            self.stop()
+            sys.exit(1)
 
         # Start worker thread
         self.worker_thread = threading.Thread(target=self._worker_loop, daemon=True)
@@ -397,6 +403,12 @@ class Gateway:
         # Main loop
         try:
             while self.running:
+                if self.serial.link_failed.is_set():
+                    logger.error(
+                        "USB radio link stalled. Exiting so systemd can reset "
+                        "the device and restart."
+                    )
+                    sys.exit(1)
                 time.sleep(1)
         except KeyboardInterrupt:
             logger.info("Keyboard interrupt received")

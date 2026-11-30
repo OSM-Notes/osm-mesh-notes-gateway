@@ -154,6 +154,18 @@ sudo chown -R $USER:$USER /var/lib/lora-osmnotes
 sudo chown -R pi:pi /var/lib/lora-osmnotes  # Ajustar usuario según corresponda
 ```
 
+### El servicio está activo pero no entra ningún paquete
+
+El puerto puede existir y el proceso seguir vivo con el USB mudo (`EPIPE` en el CP2102). El gateway pregunta al propio radio cada 60 s. Si no hay respuesta, el proceso sale, systemd resetea ese USB y lo arranca de nuevo. En el journal debe aparecer `USB radio did not answer the link probe` y, en el siguiente arranque, `USB link probe every 60s`.
+
+Si esa línea no aparece, la unidad no tiene el reset. En una instalación ya hecha:
+
+```bash
+sudo install -m 755 scripts/reset_gateway_usb.sh /usr/local/sbin/lora-osmnotes-reset-usb
+```
+
+La unidad necesita `ExecStopPost=+/usr/local/sbin/lora-osmnotes-reset-usb`. `scripts/install_pi.sh` la escribe en una instalación nueva. Después: `sudo systemctl daemon-reload` y `sudo systemctl restart lora-osmnotes`.
+
 ### El servicio se reinicia constantemente
 
 **Verificar logs completos:**

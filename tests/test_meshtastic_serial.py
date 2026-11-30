@@ -99,3 +99,86 @@ def test_text_reads_uptime_and_position_from_nodes_by_num():
     assert payload["lat"] == 460970000 / 1e7
     assert payload["lon"] == -740817000 / 1e7
     serial.position_cache.update.assert_not_called()
+
+
+def test_probe_succeeds_when_the_radio_replies(monkeypatch):
+    """A FromRadio reply after the local heartbeat means the USB link is alive."""
+    serial = _serial()
+    iface = Mock()
+    original = Mock()
+
+    def impl(message):
+        assert message == b"hb"
+        iface._handleFromRadio(message)
+
+    iface._handleFromRadio = original
+    iface._sendToRadioImpl = impl
+    serial.interface = iface
+    monkeypatch.setattr("gateway.meshtastic_serial._link_probe_message", lambda: b"hb")
+
+    assert serial._probe_once() is True
+    original.assert_called_once_with(b"hb")
+    assert iface._handleFromRadio is original
+
+
+def test_probe_fails_when_the_radio_stays_silent(monkeypatch):
+    serial = _serial()
+    iface = Mock()
+    iface._handleFromRadio = Mock()
+    iface._sendToRadioImpl = lambda message: None
+    serial.interface = iface
+    monkeypatch.setattr("gateway.meshtastic_serial.SERIAL_PROBE_TIMEOUT", 0)
+    monkeypatch.setattr("gateway.meshtastic_serial._link_probe_message", lambda: b"hb")
+
+    assert serial._probe_once() is False
+    assert iface._handleFromRadio is not None
+
+
+def test_probe_fails_when_the_write_raises(monkeypatch):
+    serial = _serial()
+    iface = Mock()
+    original = Mock()
+    iface._handleFromRadio = original
+
+    def impl(message):
+        raise OSError("EPIPE")
+
+    iface._sendToRadioImpl = impl
+    serial.interface = iface
+    monkeypatch.setattr("gateway.meshtastic_serial._link_probe_message", lambda: b"hb")
+
+    assert serial._probe_once() is False
+    assert iface._handleFromRadio is original
+
+
+def test_probe_loop_flags_a_stalled_link(monkeypatch):
+    monkeypatch.setattr("gateway.meshtastic_serial.SERIAL_PROBE_INTERVAL", 0.01)
+    serial = _serial()
+    serial._probe_once = lambda: False
+
+    serial._probe_loop()
+
+    assert serial.link_failed.is_set()
+
+
+def test_probe_loop_does_not_flag_shutdown(monkeypatch):
+    monkeypatch.setattr("gateway.meshtastic_serial.SERIAL_PROBE_INTERVAL", 0.01)
+    serial = _serial()
+
+    def shutting_down():
+        serial.running = False
+        return False
+
+    serial._probe_once = shutting_down
+    serial._probe_loop()
+
+    assert not serial.link_failed.is_set()
+
+
+def test_probe_thread_stays_off_when_interval_is_zero(monkeypatch):
+    monkeypatch.setattr("gateway.meshtastic_serial.SERIAL_PROBE_INTERVAL", 0)
+    serial = _serial()
+
+    serial._start_link_probe()
+
+    assert serial._probe_thread is None

@@ -15,7 +15,7 @@ except ImportError:
     MESHTASTIC_AVAILABLE = False
     pub = None
 
-from .config import LORA_REGION, SERIAL_PORT
+from .config import LORA_REGION, SERIAL_PORT, SERIAL_PROBE_INTERVAL, SERIAL_PROBE_TIMEOUT
 
 logger = logging.getLogger(__name__)
 
@@ -45,13 +45,28 @@ def _normalize_node_id(from_node: Any) -> Optional[str]:
     return f"!{s}"
 
 
+def _link_probe_message():
+    """Nonce-0 heartbeat. The local radio replies with queue status and does not transmit."""
+    try:
+        from meshtastic.protobuf import mesh_pb2
+    except ImportError:
+        try:
+            from meshtastic import mesh_pb2
+        except ImportError:
+            return None
+    message = mesh_pb2.ToRadio()
+    message.heartbeat.CopyFrom(mesh_pb2.Heartbeat())
+    return message
+
+
 class MeshtasticSerial:
     """
     Meshtastic serial connection using meshtastic-python library.
 
     Manages USB serial communication with Meshtastic devices using the
-    official meshtastic-python library. Handles connection, reconnection,
-    message parsing (protobuf), and sending DMs/broadcasts.
+    official meshtastic-python library. Handles connection, message parsing
+    (protobuf), and sending DMs/broadcasts. A failed USB probe exits the
+    process so systemd can reset the device and start it again.
 
     Attributes:
         port: Serial port path (e.g., "/dev/ttyUSB0")
@@ -85,6 +100,11 @@ class MeshtasticSerial:
         self.running = False
         self.reconnect_delay = 5.0
         self.message_callback: Optional[Callable[[Dict[str, Any]], None]] = None
+        # Set when the local radio stops answering. The main loop exits so
+        # systemd can reset the USB device. Mesh silence does not set this.
+        self.link_failed = threading.Event()
+        self._probe_stop = threading.Event()
+        self._probe_thread: Optional[threading.Thread] = None
         # Use provided PositionCache if available, otherwise use simple dict for backward compatibility
         self.position_cache = position_cache
         self._use_position_cache = position_cache is not None
@@ -345,10 +365,95 @@ class MeshtasticSerial:
             return
 
         logger.info("Meshtastic serial reader started")
+        self._start_link_probe()
+
+    def _start_link_probe(self):
+        """Start the USB probe thread. Interval 0 leaves the link unchecked."""
+        if SERIAL_PROBE_INTERVAL <= 0:
+            logger.info("USB link probe disabled")
+            return
+        self._probe_stop.clear()
+        self.link_failed.clear()
+        self._probe_thread = threading.Thread(
+            target=self._probe_loop, name="usb-link-probe", daemon=True
+        )
+        self._probe_thread.start()
+        logger.info(
+            "USB link probe every %.0fs (timeout %.0fs)",
+            SERIAL_PROBE_INTERVAL,
+            SERIAL_PROBE_TIMEOUT,
+        )
+
+    def _probe_loop(self):
+        """Ask the local radio to answer. Exit the loop and flag the link when it does not."""
+        while not self._probe_stop.wait(SERIAL_PROBE_INTERVAL):
+            if not self.running:
+                return
+            if self._probe_once():
+                logger.debug("USB radio answered link probe")
+                continue
+            if not self.running or self._probe_stop.is_set():
+                return
+            logger.error(
+                "USB radio did not answer the link probe. "
+                "Exiting so systemd can reset the USB device and restart."
+            )
+            self.link_failed.set()
+            return
+
+    def _probe_once(self) -> bool:
+        """Write one local heartbeat and wait for any FromRadio reply.
+
+        Nonce stays 0: the firmware answers with queue status on the USB link.
+        Nonce 1 would broadcast a nodeinfo on the mesh. A reply that is already
+        in flight also counts: it proves the read path is alive.
+        """
+        iface = self.interface
+        if iface is None:
+            return False
+        seen = threading.Event()
+        original = getattr(iface, "_handleFromRadio", None)
+        if original is None:
+            return False
+
+        def wrapped(from_radio_bytes):
+            seen.set()
+            return original(from_radio_bytes)
+
+        iface._handleFromRadio = wrapped
+        try:
+            self._write_probe(iface)
+            deadline = time.monotonic() + SERIAL_PROBE_TIMEOUT
+            while time.monotonic() < deadline:
+                if not self.running or self._probe_stop.is_set():
+                    return True
+                if seen.wait(0.2):
+                    return True
+            return False
+        except Exception as exc:
+            logger.warning("USB radio probe failed: %s", exc)
+            return False
+        finally:
+            if getattr(iface, "_handleFromRadio", None) is wrapped:
+                iface._handleFromRadio = original
+
+    def _write_probe(self, iface) -> None:
+        """Send the heartbeat straight to the port, without draining the mesh TX queue."""
+        message = _link_probe_message()
+        impl = getattr(iface, "_sendToRadioImpl", None)
+        if message is not None and callable(impl):
+            impl(message)
+            return
+        iface.sendHeartbeat()
 
     def stop(self):
         """Stop message listener."""
         self.running = False
+        self._probe_stop.set()
+        probe = self._probe_thread
+        if probe is not None and probe is not threading.current_thread():
+            probe.join(timeout=SERIAL_PROBE_TIMEOUT + 1)
+            self._probe_thread = None
         # Unsubscribe from messages
         if pub:
             try:

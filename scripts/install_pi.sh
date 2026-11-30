@@ -67,6 +67,10 @@ if [ ! -f "$DATA_DIR/.env" ]; then
     chmod 600 "$DATA_DIR/.env"
 fi
 
+# USB reset helper. ExecStopPost runs it as root when the gateway process exits.
+echo "Installing USB reset helper..."
+install -m 755 "$PROJECT_DIR/scripts/reset_gateway_usb.sh" /usr/local/sbin/lora-osmnotes-reset-usb
+
 # Install systemd service
 echo "Installing systemd service..."
 SERVICE_FILE="/etc/systemd/system/lora-osmnotes.service"
@@ -84,6 +88,8 @@ WorkingDirectory=$DATA_DIR
 Environment="PATH=$VENV_DIR/bin"
 Environment="DATA_DIR=$DATA_DIR"
 ExecStart=$VENV_DIR/bin/python -m gateway.main
+# "+" runs as root. The service user cannot reset USB.
+ExecStopPost=+/usr/local/sbin/lora-osmnotes-reset-usb
 Restart=always
 RestartSec=10
 StandardOutput=journal

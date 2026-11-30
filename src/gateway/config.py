@@ -49,6 +49,14 @@ DB_PATH = DATA_DIR / "gateway.db"
 # Serial port
 SERIAL_PORT = os.getenv("SERIAL_PORT", "/dev/ttyACM0")
 
+# Live check of the USB link to the gateway radio. Mesh silence is not a failure:
+# the probe writes a nonce-0 heartbeat and waits for the radio's queue-status reply.
+# A stalled CP2102 keeps the process and the tty node alive, so systemd would not
+# restart it. On failure the process exits; ExecStopPost resets that USB device.
+# Set SERIAL_PROBE_INTERVAL=0 to disable the probe.
+SERIAL_PROBE_INTERVAL = float(os.getenv("SERIAL_PROBE_INTERVAL", "60"))
+SERIAL_PROBE_TIMEOUT = float(os.getenv("SERIAL_PROBE_TIMEOUT", "10"))
+
 # Dry run mode
 DRY_RUN = os.getenv("DRY_RUN", "false").lower() == "true"
 

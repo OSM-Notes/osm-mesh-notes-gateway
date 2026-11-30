@@ -15,6 +15,9 @@ WorkingDirectory=/var/lib/lora-osmnotes
 Environment="PATH=/opt/lora-osmnotes/bin"
 Environment="DATA_DIR=/var/lib/lora-osmnotes"
 ExecStart=/opt/lora-osmnotes/bin/python -m gateway.main
+# "+" runs as root. The service user cannot reset USB. Reopening the tty
+# does not recover a CP2102 whose read URB died (EPIPE).
+ExecStopPost=+/usr/local/sbin/lora-osmnotes-reset-usb
 Restart=always
 RestartSec=10
 StandardOutput=journal

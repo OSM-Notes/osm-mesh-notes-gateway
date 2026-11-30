@@ -50,6 +50,7 @@ Prioridades:
 
 ### 4.1 Qué hace
 - Recibe paquetes Meshtastic (texto + posición) por USB
+- Si el radio USB deja de contestar, el proceso termina para que systemd resetee ese dispositivo y lo arranque de nuevo
 - Procesa **solo** comandos/hashtags definidos
 - Para `#osmnote`, asocia GPS del emisor y crea/encola una OSM Note
 - Store-and-forward si no hay Internet
@@ -76,6 +77,16 @@ Prioridades:
 - **Canal**: **público** (sin PSK) en el despliegue de referencia del MVP.
 
 Cualquier nodo en el mismo canal **y la misma región** puede leer/escribir. El gateway solo actúa ante comandos.
+
+### 5.1 Enlace USB con el radio del puesto
+
+El proceso pide respuesta al radio local cada `SERIAL_PROBE_INTERVAL` (60 s), con tope `SERIAL_PROBE_TIMEOUT` (10 s). La sonda es un heartbeat con nonce 0: el firmware contesta con el estado de la cola por el mismo USB y no transmite en la malla. Un nonce 1 sí emitiría un nodeinfo; no se usa. Si ya venía un paquete por el puerto, también cuenta como respuesta.
+
+Que la malla esté en silencio no es un fallo. `getMyNodeInfo()` tampoco sirve: devuelve lo guardado al conectar.
+
+Si la sonda no contesta, o el puerto devuelve error, el proceso sale. `Restart=always` lo vuelve a arrancar. Antes, `ExecStopPost` (como root) resetea el dispositivo USB que está detrás de `SERIAL_PORT`. Reabrir solo el archivo del puerto no recupera un CP2102 cuyo URB de lectura murió con `EPIPE`. Si el puerto no existe al arrancar, el proceso también sale y systemd reintenta.
+
+`SERIAL_PROBE_INTERVAL=0` apaga la sonda. El watchdog de hardware de la Pi es otra cosa: reinicia la placa si se cuelga el sistema, y no detecta este corte.
 
 ---
 
@@ -340,3 +351,5 @@ Cambios relevantes respecto al MVP inicial:
 | `POSITION_JUMP_MIN_METERS` | 500 |
 | `POSITION_JUMP_MAX_SECONDS` | 120 |
 | `REPORTER_ALIAS_MAX_LEN` | 16 |
+| `SERIAL_PROBE_INTERVAL` | 60 (0 la apaga) |
+| `SERIAL_PROBE_TIMEOUT` | 10 |

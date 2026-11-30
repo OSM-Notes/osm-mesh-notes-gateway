@@ -297,6 +297,8 @@ sudo sqlite3 /var/lib/lora-osmnotes/gateway.db "SELECT COUNT(*) FROM notes WHERE
 
 Si la Pi puede quedarse semanas sin visita, el watchdog de hardware la reinicia cuando el sistema se cuelga. El procedimiento y el archivo opcional están en ADOPTION.md, sección de resiliencia. No viene activado: hay que copiar `systemd/watchdog-drop-in.conf` a mano. No sustituye el backup de la cola ni una radio desconectada.
 
+Un radio que sigue enchufado pero deja de contestar por USB es otro caso. El gateway se lo pregunta cada minuto. Si no hay respuesta, el proceso termina, systemd resetea ese dispositivo USB y arranca el servicio otra vez. El watchdog de la Pi no entra ahí.
+
 ## Notas Adicionales
 
 ### Preparación Antes de Salir

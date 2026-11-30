@@ -40,6 +40,12 @@ if command -v systemctl >/dev/null 2>&1; then
   else
     warn "systemd unit not enabled on boot"
   fi
+  STOP_POST=$(systemctl show -p ExecStopPost --value "$SERVICE_NAME" 2>/dev/null || true)
+  if echo "$STOP_POST" | grep -q "lora-osmnotes-reset-usb"; then
+    pass "USB radio is reset when the service exits"
+  else
+    warn "service does not reset the USB radio on exit (ExecStopPost lora-osmnotes-reset-usb)"
+  fi
 else
   warn "systemctl not available (not checking service)"
 fi

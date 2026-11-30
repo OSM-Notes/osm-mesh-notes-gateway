@@ -242,9 +242,10 @@ sudo systemctl start lora-osmnotes-backup.service   # prueba inmediata
 | Riesgo | Mitigación |
 |--------|------------|
 | Servicio caído | `Restart=always` + `health_check.sh` |
+| Radio USB muda (el proceso sigue vivo y el puerto existe, pero no entran paquetes) | Sonda local cada 60 s. Si el radio no contesta, el proceso sale, systemd resetea ese USB y lo arranca de nuevo. Ver spec §5.1 |
 | Reloj incorrecto | [TIME_CONFIGURATION.md](TIME_CONFIGURATION.md) |
 | Segunda SD | Llevar una SD ya instalada de repuesto |
-| Pi colgada en un despliegue solar | Watchdog de hardware (abajo). No recupera la cola ni la radio |
+| Pi colgada en un despliegue solar | Watchdog de hardware (abajo). No recupera la cola ni esta falla del USB |
 
 ### Watchdog de hardware (opcional, despliegues largos)
 
@@ -266,6 +267,10 @@ sudo systemctl restart lora-osmnotes
 ```
 
 Comprobación, con la Pi a mano la primera vez: `wdctl` muestra el dispositivo. Un cuelgue del sistema (no un `kill` del proceso, que systemd ya reinicia con `Restart=always`) debe terminar en reboot sin pulsar nada. Documentación de la placa: [Raspberry Pi watchdog](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#enable-the-watchdog).
+
+### Radio USB muda
+
+`scripts/install_pi.sh` instala `/usr/local/sbin/lora-osmnotes-reset-usb` y la línea `ExecStopPost` de la unidad. En una Pi que ya estaba instalada, copia el script, añade esa línea a `/etc/systemd/system/lora-osmnotes.service` y ejecuta `sudo systemctl daemon-reload` antes de reiniciar el servicio. `health_check.sh` avisa si la línea no está. El detalle está en spec §5.1.
 
 ### Tablero en el puesto
 
