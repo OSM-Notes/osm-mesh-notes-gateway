@@ -35,6 +35,10 @@ from .mesh_channel import apply_field_profile_to_node, channel_status
 # Shown when a reboot readback is not the 60 s / 15 s profile. The firmware
 # puts those floors back when position still leaves on a default channel.
 FIRMWARE_REVERTED_INTERVALS = "el firmware revirtió los intervalos: revisa el canal"
+# Firmware 2.7 reboots 7 s after the settings commit (DEFAULT_REBOOT_SECONDS)
+# and applies the 3600 s / 300 s floors only in the NodeDB constructor. A read
+# inside that window still shows the 60 s / 15 s just written.
+REBOOT_WAIT_SECONDS = 10
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +108,23 @@ def is_bootloader(usb: Dict[str, str]) -> bool:
     if product_id in _BOOTLOADER_PRODUCT_IDS:
         return True
     return "UF2" in _fold(usb.get("product") or "")
+
+
+def _uptime_restarted(before, after) -> bool:
+    """True when uptimeSeconds is lower than it was before the write."""
+    if isinstance(before, bool) or isinstance(after, bool):
+        return False
+    if not isinstance(before, (int, float)) or not isinstance(after, (int, float)):
+        return False
+    return after < before
+
+
+def _read_is_after_reboot(elapsed: float, uptime_before, facts: Dict[str, object]) -> bool:
+    """Reject a read that still belongs to the process that was just configured."""
+    uptime = facts.get("uptime_seconds") if isinstance(facts, dict) else None
+    if _uptime_restarted(uptime_before, uptime):
+        return True
+    return elapsed >= REBOOT_WAIT_SECONDS
 
 
 def field_profile_gaps(info: Dict[str, object]) -> List[str]:
@@ -366,6 +387,11 @@ class _MeshtasticSession(RadioSession):
         user = info.get("user") or {}
         self.node = self.iface.getNode("^local")
         position = self.node.localConfig.position
+        metrics = info.get("deviceMetrics") or {}
+        uptime = metrics.get("uptimeSeconds") if isinstance(metrics, dict) else None
+        if isinstance(uptime, bool) or not isinstance(uptime, (int, float)):
+            uptime = None
+        self._last_uptime = uptime
         facts = {
             "node_id": user.get("id") or "",
             "long_name": user.get("longName") or "",
@@ -377,6 +403,7 @@ class _MeshtasticSession(RadioSession):
             "smart_interval": int(position.broadcast_smart_minimum_interval_secs),
             "smart_distance": int(position.broadcast_smart_minimum_distance),
             "gps_update": int(position.gps_update_interval),
+            "uptime_seconds": uptime,
         }
         facts.update(channel_status(getattr(self.node, "channels", None)))
         return facts
@@ -389,22 +416,36 @@ class _MeshtasticSession(RadioSession):
         """
         if self.node is None:
             raise RuntimeError("radio config was not read")
+        uptime_before = getattr(self, "_last_uptime", None)
         apply_field_profile_to_node(self.node)
         self.close()
-        return self._read_after_reboot()
+        return self._read_after_reboot(uptime_before)
 
-    def _read_after_reboot(self) -> Dict[str, object]:
-        """The radio reboots when the settings transaction commits."""
-        deadline = time.monotonic() + 40
+    def _read_after_reboot(self, uptime_before) -> Dict[str, object]:
+        """Read again only after the firmware has rebooted.
+
+        The 3600 s / 300 s floors are applied when NodeDB starts, 7 s after
+        the commit. A read before that still reports the 60 s / 15 s just
+        written. Accept the sample once uptimeSeconds has started over, or
+        once 10 s have passed.
+        """
+        started = time.monotonic()
+        deadline = started + 40
         last_error: Optional[BaseException] = None
         while time.monotonic() < deadline:
             try:
-                return self.read()
+                facts = self.read()
             except Exception as exc:
                 last_error = exc
                 self.close()
                 time.sleep(2)
-        raise RuntimeError(f"radio did not answer after reboot: {last_error}")
+                continue
+            if _read_is_after_reboot(time.monotonic() - started, uptime_before, facts):
+                return facts
+            self.close()
+            time.sleep(2)
+        detail = last_error if last_error is not None else "reboot was not observed"
+        raise RuntimeError(f"radio did not answer after reboot: {detail}")
 
     def close(self) -> None:
         if self.iface is not None:

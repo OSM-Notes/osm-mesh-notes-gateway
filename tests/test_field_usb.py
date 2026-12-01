@@ -314,6 +314,52 @@ def test_a_full_channel_table_is_reported_and_not_marked_ready():
     assert service.snapshot()[0]["status"] == "error"
 
 
+def test_a_read_before_reboot_is_not_treated_as_ready(monkeypatch):
+    """60/15 before the firmware restarts must not mark the card ready."""
+    from gateway.field_usb import _MeshtasticSession
+
+    radio = _MeshtasticSession("/dev/ttyACM9")
+    radio.node = object()
+    radio._last_uptime = 8000
+    seen = {"n": 0}
+
+    def read_after_write():
+        seen["n"] += 1
+        if seen["n"] == 1:
+            return dict(READY, broadcast_secs=60, smart_interval=15, uptime_seconds=8005)
+        return dict(READY, broadcast_secs=3600, smart_interval=300, uptime_seconds=4)
+
+    radio.read = read_after_write
+    monkeypatch.setattr("gateway.field_usb.apply_field_profile_to_node", lambda node: None)
+    monkeypatch.setattr("gateway.field_usb.time.sleep", lambda _seconds: None)
+
+    class Session:
+        def read(self):
+            return dict(READY, broadcast_secs=3600, smart_interval=300)
+
+        def apply_field_profile(self):
+            return radio.apply_field_profile()
+
+        def close(self):
+            pass
+
+    def usb_for(port):
+        return {
+            "vendor": "239a",
+            "product_id": "4405",
+            "product": "TTGO_eink",
+            "manufacturer": "LILYGO",
+        }
+
+    service = _service({"/dev/ttyACM0": Session()}, ["/dev/ttyACM0"], usb_for)
+    service.poll_once()
+    done = service.configure("/dev/ttyACM0")
+    assert seen["n"] == 2
+    assert done["ok"] is False
+    assert done["device"]["status"] == "reverted"
+    assert done["error"] == FIRMWARE_REVERTED_INTERVALS
+
+
 def test_usb_identity_follows_the_tty_symlink(tmp_path):
     device = tmp_path / "1-1.1.2"
     interface = device / "1-1.1.2:1.0"
