@@ -98,6 +98,7 @@ def test_live_json_and_pmtiles_range(tmp_path):
         assert payload["notes"][0]["alias"] == "AngocA"
         assert payload["trails"][0]["alias"] == "AngocA"
         assert payload["trails"][0]["points"][0]["precision_m"] == 20
+        assert payload["field_usb"] == []
     finally:
         patcher.stop()
         server.shutdown()
@@ -118,3 +119,65 @@ class _HttpRaises:
         assert exc_type is urllib.error.HTTPError
         assert exc.code == 405
         return True
+
+
+def test_field_card_post_updates_the_radio(tmp_path):
+    import json
+
+    db = Database(db_path=tmp_path / "test.db")
+
+    class Stub:
+        def __init__(self):
+            self.ports = []
+            self.view = {
+                "port": "/dev/ttyACM0",
+                "status": "needs_config",
+                "message": "ango tiene GPS. ¿Configurarlo para reportar?",
+                "model": "T_ECHO",
+                "node_id": "!6226a0c9",
+                "has_gnss": True,
+                "can_apply": True,
+            }
+
+        def snapshot(self):
+            return [dict(self.view)]
+
+        def configure(self, port):
+            self.ports.append(port)
+            self.view = dict(self.view, status="ready", can_apply=False, message="ango listo")
+            return {"ok": True, "error": "", "device": dict(self.view)}
+
+    stub = Stub()
+    from gateway import dashboard as dashboard_mod
+
+    dashboard_mod._internet_cache["at"] = 0.0
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _make_handler(db, field_usb=stub))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+    patcher = patch("gateway.dashboard.osm_reachable", return_value=True)
+    patcher.start()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/") as response:
+            page = response.read().decode("utf-8")
+        assert 'id="field-usb"' in page
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/live") as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        assert payload["field_usb"][0]["can_apply"] is True
+        body = json.dumps({"port": "/dev/ttyACM0"}).encode("utf-8")
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/field-node",
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(request) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        assert response.status == 200
+        assert result["ok"] is True
+        assert stub.ports == ["/dev/ttyACM0"]
+        assert stub.view["status"] == "ready"
+    finally:
+        patcher.stop()
+        server.shutdown()
+        server.server_close()

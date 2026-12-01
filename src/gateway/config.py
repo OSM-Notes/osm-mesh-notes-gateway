@@ -148,6 +148,15 @@ USER_RATE_LIMIT_MAX_MESSAGES = 5  # max messages per window per user
 DEVICE_UPTIME_RECENT = 120  # Device is "recently started" if uptime < this
 DEVICE_UPTIME_GPS_WAIT = 60  # Wait time for GPS fix after device start
 
+# Field reporter plugged into a second USB port (not SERIAL_PORT).
+# Broadcast stays under POS_MAX (120 s) with one missed packet of margin.
+FIELD_USB_SCAN_SECONDS = 3
+FIELD_PROBE_TIMEOUT = 8
+FIELD_POSITION_BROADCAST_SECS = 60
+FIELD_GPS_UPDATE_SECS = 120
+FIELD_SMART_MIN_INTERVAL_SECS = 15
+FIELD_SMART_MIN_DISTANCE_M = 100
+
 # Worker intervals (seconds)
 WORKER_INTERVAL = 30
 NOTIFICATION_ANTI_SPAM_WINDOW = 60  # seconds

@@ -33,7 +33,8 @@ Short contract for AI/human maintainers. **Do not duplicate** product rules here
 | `meshtastic_serial.py` | USB serial, pubsub, `CLIENT_MUTE` / region, position packets |
 | `position_cache.py` | In-memory + DB GPS age, arrival bearing from the trail |
 | `main.py` | Orchestration, immediate send, worker loop, NTP correction |
-| `dashboard.py` | Read-only LAN HTML snapshot of the queue |
+| `field_usb.py` | Second USB radio: identify, GNSS check, optional field profile |
+| `dashboard.py` | LAN HTML snapshot of the queue, plus the field-radio prompt |
 
 ## Do not expand without updating spec + ROADMAP
 

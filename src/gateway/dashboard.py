@@ -1,7 +1,8 @@
-"""Read-only HTML dashboard served by the gateway on the local network.
+"""HTML dashboard served by the gateway on the local network.
 
 The page lists notes and draws them on a map, together with the in-memory
-position track. It does not create, delete, or retry notes.
+position track. It does not create, delete, or retry notes. The one write it
+accepts is confirming the field profile for a second USB radio.
 """
 
 import html
@@ -17,6 +18,7 @@ import requests
 
 from .config import DASHBOARD_ENABLED, DASHBOARD_HOST, DASHBOARD_PORT, MAP_PMTILES_PATH
 from .database import Database
+from .field_usb import FieldUsbService
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +86,13 @@ def _note_text(note: dict) -> str:
     return text
 
 
-def live_state(db: Database, position_cache, internet_ok: bool, basemap: str) -> dict:
+def live_state(
+    db: Database,
+    position_cache,
+    internet_ok: bool,
+    basemap: str,
+    field_devices=None,
+) -> dict:
     """JSON body for the map and the table. Values are plain data, not HTML."""
     stats = db.get_gateway_status_stats()
     aliases = db.get_reporter_aliases()
@@ -127,6 +135,7 @@ def live_state(db: Database, position_cache, internet_ok: bool, basemap: str) ->
         },
         "notes": notes,
         "trails": trails,
+        "field_usb": list(field_devices or []),
     }
 
 
@@ -176,6 +185,7 @@ def render_dashboard(db: Database, internet_ok: bool) -> str:
 · Publicadas: {int(stats["sent"])}
 · Fallidas: {int(stats["failed"])}
 · Hoy: {int(stats["created_today"])} creadas / {int(stats["sent_today"])} enviadas</p>
+<div id="field-usb" hidden></div>
 <div class="toolbar">
   <button type="button" id="win-1h" class="on">Rastro: 1 h</button>
   <button type="button" id="win-6h">Rastro: 6 h</button>
@@ -194,7 +204,7 @@ Punto sólido: nota. <a href="https://openmaptiles.org/">© OpenMapTiles</a>
 {body_rows}
 </tbody>
 </table>
-<p>Solo lectura. Este tablero no publica ni reintenta notas. Para reintentar una fallida, desde el radio: #osmretry.</p>
+<p>La cola es solo lectura: este tablero no publica ni reintenta notas. Para reintentar una fallida, desde el radio: #osmretry. Un segundo radio USB sí se puede dejar listo para reportar desde la ficha de arriba.</p>
 <script src="/static/maplibre-gl.js"></script>
 <script src="/static/pmtiles.js"></script>
 <script src="/static/dashboard.js"></script>
@@ -228,7 +238,12 @@ def parse_byte_range(header: str, size: int) -> Optional[tuple]:
     return start, min(end, size - 1)
 
 
-def _make_handler(db: Database, position_cache=None, pmtiles_path: Optional[Path] = None):
+def _make_handler(
+    db: Database,
+    position_cache=None,
+    pmtiles_path: Optional[Path] = None,
+    field_usb: Optional[FieldUsbService] = None,
+):
     tiles = Path(pmtiles_path) if pmtiles_path is not None else MAP_PMTILES_PATH
 
     class Handler(BaseHTTPRequestHandler):
@@ -239,8 +254,15 @@ def _make_handler(db: Database, position_cache=None, pmtiles_path: Optional[Path
                 self._send_bytes(200, "text/html; charset=utf-8", page, cache="no-store")
                 return
             if path == "/api/live":
+                devices = field_usb.snapshot() if field_usb is not None else []
                 body = json.dumps(
-                    live_state(db, position_cache, cached_osm_reachable(), basemap_kind(tiles)),
+                    live_state(
+                        db,
+                        position_cache,
+                        cached_osm_reachable(),
+                        basemap_kind(tiles),
+                        devices,
+                    ),
                     ensure_ascii=False,
                 ).encode("utf-8")
                 self._send_bytes(200, "application/json; charset=utf-8", body, cache="no-store")
@@ -275,7 +297,31 @@ def _make_handler(db: Database, position_cache=None, pmtiles_path: Optional[Path
             self.end_headers()
 
         def do_POST(self):  # noqa: N802
-            self.send_error(405)
+            path = self.path.split("?", 1)[0]
+            if path != "/api/field-node" or field_usb is None:
+                self.send_error(405 if path != "/api/field-node" else 404)
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self.send_error(400)
+                return
+            if length <= 0 or length > 4096:
+                self.send_error(400)
+                return
+            try:
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                port = body.get("port")
+            except (UnicodeError, json.JSONDecodeError, AttributeError):
+                self.send_error(400)
+                return
+            if not isinstance(port, str):
+                self.send_error(400)
+                return
+            result = field_usb.configure(port)
+            status = 200 if result.get("ok") else 409
+            payload = json.dumps(result, ensure_ascii=False).encode("utf-8")
+            self._send_bytes(status, "application/json; charset=utf-8", payload, cache="no-store")
 
         def _send_pmtiles(self):
             if not tiles.is_file():
@@ -333,9 +379,10 @@ def _make_handler(db: Database, position_cache=None, pmtiles_path: Optional[Path
 class DashboardServer:
     """Daemon HTTP server. A port conflict is logged and does not stop the gateway."""
 
-    def __init__(self, db: Database, position_cache=None):
+    def __init__(self, db: Database, position_cache=None, field_usb: Optional[FieldUsbService] = None):
         self.db = db
         self.position_cache = position_cache
+        self.field_usb = field_usb if field_usb is not None else FieldUsbService()
         self.httpd: Optional[ThreadingHTTPServer] = None
         self.thread: Optional[threading.Thread] = None
 
@@ -344,7 +391,8 @@ class DashboardServer:
             logger.info("Dashboard disabled (DASHBOARD_ENABLED=false)")
             return
         try:
-            handler = _make_handler(self.db, self.position_cache)
+            handler = _make_handler(self.db, self.position_cache, field_usb=self.field_usb)
+            self.field_usb.start()
             self.httpd = ThreadingHTTPServer((DASHBOARD_HOST, DASHBOARD_PORT), handler)
         except OSError as exc:
             logger.error(
@@ -370,6 +418,7 @@ class DashboardServer:
             )
 
     def stop(self):
+        self.field_usb.stop()
         if self.httpd is None:
             return
         self.httpd.shutdown()

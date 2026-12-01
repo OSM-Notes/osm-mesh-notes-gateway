@@ -8,5 +8,14 @@ td, th { border-bottom: 1px solid #ccc; text-align: left; padding: 0.35rem; vert
 .toolbar button { font: inherit; padding: 0.3rem 0.7rem; }
 .toolbar button.on { background: #14375a; color: #fff; border-color: #14375a; }
 .hint, .legend { color: #444; font-size: 0.9rem; }
+#field-usb { margin: 0.8rem 0; }
+.field-card {
+  border: 1px solid #14375a;
+  background: #f4f7fb;
+  padding: 0.7rem 0.9rem;
+  margin-bottom: 0.5rem;
+}
+.field-card p { margin: 0 0 0.6rem; }
+.field-card button { font: inherit; padding: 0.35rem 0.8rem; }
 .maplibregl-popup-content { font: 14px sans-serif; max-width: 280px; }
 .maplibregl-popup-content p { margin: 0.3rem 0; }

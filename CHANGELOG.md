@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A second Meshtastic USB radio can be identified from the LAN dashboard and, only after confirmation, set as a field reporter (region, `CLIENT`, 60 s position). The gateway radio and the channel are left alone. A probe that sticks is abandoned.
+
 ## [1.0.0] - 2026-11-30
 
 First stable release for field deployment. Package metadata, the spec header, and the published tag match this version. The prebuilt microSD image is not part of the tag: it is captured from a Raspberry Pi and uploaded later to this GitHub Release.

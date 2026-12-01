@@ -32,6 +32,10 @@ Comunicación real vía `meshtastic.serial_interface` + pubsub:
 - `send_dm` / `send_broadcast`
 - Cada 60 s escribe un heartbeat local (nonce 0) y espera respuesta del propio radio. Si no contesta, el proceso termina. systemd resetea ese USB y lo arranca de nuevo. El silencio de la malla no dispara esto.
 
+### 1b. FieldUsb (`field_usb.py`)
+
+Vigila un segundo puerto USB. No abre `SERIAL_PORT`. Si el aparato trae GNSS y el operador confirma en el tablero, escribe el perfil de campo (`CLIENT`, región, posición cada 60 s). Si la lectura se queda colgada, la abandona y sigue escaneando. El detalle está en spec §5.2.
+
 ### 2. PositionCache (`position_cache.py`)
 
 Cache en memoria + tabla `position_cache` (última posición por nodo). La edad (`get_age`) usa `received_at` del último POSITION. No debe refrescarse al reutilizar coordenadas en un texto. El rastro de 6 h para el mapa es otra lista, solo en memoria: no se escribe en SQLite y desaparece al reiniciar. De ese rastro sale, cuando el tramo es un acercamiento a pie claro, la frase de llegada que se guarda en `notes.approach_text`. El pin de la nota no se desplaza.

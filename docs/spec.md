@@ -89,6 +89,33 @@ Si la sonda no contesta, o el puerto devuelve error, el proceso sale. `Restart=a
 
 `SERIAL_PROBE_INTERVAL=0` apaga la sonda. El watchdog de hardware de la Pi es otra cosa: reinicia la placa si se cuelga el sistema, y no detecta este corte.
 
+### 5.2 Segundo USB: radio de campo
+
+Un puerto serie distinto de `SERIAL_PORT` no es el gateway. El servicio lo vigila cada `FIELD_USB_SCAN_SECONDS` (3 s). El radio de `SERIAL_PORT` no se ofrece aquí y sigue en `CLIENT_MUTE`.
+
+Al aparecer un USB de radio, el tablero dice qué es y si sirve como reportero:
+
+| Situación | Qué se muestra |
+|-----------|----------------|
+| Disco UF2 (`idProduct` `0029` o producto con `UF2`) | En modo de flasheo. No se configura |
+| El protocolo no contesta en `FIELD_PROBE_TIMEOUT` (8 s), o la lectura sigue colgada 2 s más | Conectado, no responde. Esa lectura se abandona y el escaneo sigue. No se reintenta hasta desenchufar |
+| Modelo conocido sin GNSS (Heltec, T-Deck, Station, Wireless Paper) | No sirve como reportero. Sin botón |
+| Modelo desconocido | No se adivina el GPS. Sin botón |
+| GNSS (T-Echo, T-Beam, Wireless Tracker, T1000-E) y el perfil ya coincide | Listo. Sin botón |
+| GNSS y falta algún valor del perfil | Pregunta. El botón escribe solo si se confirma |
+
+Perfil de campo, y nada más (no canal, no nombre, no claves):
+
+| Campo | Valor |
+|-------|--------|
+| Región | `LORA_REGION` (ANZ por defecto) |
+| Rol | `CLIENT` |
+| `position_broadcast_secs` | `FIELD_POSITION_BROADCAST_SECS` (60) |
+| Difusión inteligente | activa, `FIELD_SMART_MIN_INTERVAL_SECS` (15) / `FIELD_SMART_MIN_DISTANCE_M` (100) |
+| `gps_update_interval` | `FIELD_GPS_UPDATE_SECS` (120) |
+
+«Tiene GPS» es el modelo, no un fix. Un error de escritura se puede reintentar desde la misma ficha. Un nodo que solo se oye por la malla no se configura.
+
 ---
 
 ## 6. Experiencia de usuario

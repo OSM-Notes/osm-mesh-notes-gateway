@@ -419,6 +419,44 @@
     });
   }
 
+  function paintField(data) {
+    var box = document.getElementById("field-usb");
+    if (!box) {
+      return;
+    }
+    var devices = data.field_usb || [];
+    box.textContent = "";
+    if (!devices.length) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    devices.forEach(function (device) {
+      var card = document.createElement("section");
+      card.className = "field-card";
+      var text = document.createElement("p");
+      text.textContent = device.message || "";
+      card.appendChild(text);
+      if (device.can_apply && device.port) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.textContent = device.status === "error" ? "Reintentar" : "Configurar";
+        button.addEventListener("click", function () {
+          button.disabled = true;
+          fetch("/api/field-node", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ port: device.port }),
+          }).finally(function () {
+            refresh();
+          });
+        });
+        card.appendChild(button);
+      }
+      box.appendChild(card);
+    });
+  }
+
   function paintSummary(data) {
     var net = document.getElementById("net");
     net.className = data.internet_ok ? "ok" : "bad";
@@ -519,6 +557,7 @@
       .then(function (data) {
         lastData = data;
         paintSummary(data);
+        paintField(data);
         paintTable(data);
         ensureMap(data.basemap);
         draw(data);

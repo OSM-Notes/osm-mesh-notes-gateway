@@ -25,7 +25,6 @@ Los hashes de la columna Commit son de este repositorio. Un ítem Hecho cita el 
 | Checklist de release versionado | Hecho (proceso) | `44e9d94` | El texto vive en § Release de este archivo. El tag de la versión desplegable es `v1.0.0`. Antes solo existía `v0.1.0`; `[0.2.0]` quedó en el changelog sin tag |
 | Informe de misión + export CSV/JSON | Hecho | `15ced85` | `scripts/mission_report.sh`, `scripts/export_notes.sh` |
 | Backup DB + timer diario opcional | Hecho | `15ced85` | `scripts/backup_db.sh`, `install_backup_timer.sh`, `systemd/lora-osmnotes-backup.*` |
-| Imagen microSD preconfigurada + checksum | Scripts listos; artefacto pendiente | `15ced85` | `prepare_golden_pi.sh` + `build_sd_image.sh` + [SD_IMAGE_RELEASE.md](SD_IMAGE_RELEASE.md). Al generarse se publica como asset del GitHub Release (`*.img.xz` + `*.sha256`), repo por defecto `OSM-Notes/osm-mesh-notes-gateway`. No va al git ni a otro hosting |
 | Guía PSK / canal dedicado por operación | Hecho (operativa) | `44e9d94` | ADOPTION §8. La PSK se configura en la app Meshtastic, no en este código |
 
 ---
@@ -45,6 +44,7 @@ Los hashes de la columna Commit son de este repositorio. Un ítem Hecho cita el 
 | Más idiomas (`.po` + FIELD_CARD) | Operaciones fuera de es/en | Hecho (andamiaje) | `a848af0` (es/en); alta automática en `618a6e1` | Siguen solo `es` y `en`. Un `.po` nuevo basta para que `#osmlang` lo acepte. El test de catálogos está en `tests/test_i18n.py`. No se inventó un tercer idioma |
 | Watchdog HW documentado | Despliegues solares largos | Hecho (documento) | `618a6e1` | ADOPTION, guía de terreno y `systemd/watchdog-drop-in.conf`. No se activa en `install_pi.sh`. No cubre un USB mudo |
 | Recuperar radio USB muda | El puesto vuelve a oír sin SSH | Hecho | | Sonda local cada 60 s (`SERIAL_PROBE_INTERVAL`). Si no hay respuesta, el proceso sale. `ExecStopPost` resetea el USB de `SERIAL_PORT` y `Restart=always` arranca de nuevo. El silencio de la malla no cuenta. spec §5.1 |
+| Configurar un segundo USB como reportero | No dejar el T-Echo a mano en la app | Hecho | | Ficha en el tablero. Identifica modelo y GNSS, pregunta, y escribe región, `CLIENT` y posición 60 s. No toca el radio del gateway ni el canal. Una lectura colgada se abandona. spec §5.2 |
 
 ---
 
