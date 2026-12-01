@@ -29,7 +29,10 @@ done
 PORT="${SERIAL_PORT:-$PORT}"
 NAME="${FIELD_CHANNEL_NAME:-$NAME}"
 
-if [ -z "$NAME" ] || [ "$NAME" = "LongFast" ]; then
+# Same names as gateway.config._MODEM_PRESET_NAMES (DisplayFormatters.cpp, firmware 2.7.26).
+PRESET_NAMES="shortturbo shortslow shortfast mediumslow mediumfast longslow longfast longturbo longmod"
+NAME_FOLDED=$(printf '%s' "$NAME" | tr '[:upper:]' '[:lower:]')
+if [ -z "$NAME_FOLDED" ] || printf ' %s ' "$PRESET_NAMES" | grep -F -q " ${NAME_FOLDED} "; then
   echo "FIELD_CHANNEL_NAME must not be empty or a modem preset name (got: ${NAME:-empty})." >&2
   exit 1
 fi

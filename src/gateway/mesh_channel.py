@@ -18,6 +18,7 @@ import logging
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from .config import (
+    _MODEM_PRESET_NAMES,
     FIELD_CHANNEL_NAME,
     FIELD_CHANNEL_POSITION_PRECISION,
     FIELD_CHANNEL_PSK,
@@ -183,6 +184,29 @@ def channel_status(channels) -> Dict[str, object]:
         "field_channel_precision": precision,
         "primary_position_precision": primary_precision,
     }
+
+
+def psk_is_public(value) -> bool:
+    """True for the well-known public key (``AQ==`` / one byte ``0x01``)."""
+    return _as_bytes(value) in (PUBLIC_PSK_SHORT, PUBLIC_PSK_LONG)
+
+
+def primary_is_default_channel(channels) -> bool:
+    """True when channel 0 is a firmware default channel.
+
+    That is the public key plus an empty name or a modem-preset name.
+    A private primary (a sensitive operation) is not a default channel, so a
+    fix heard on index 0 must not be described as the public channel.
+    """
+    for index, channel in _pairs(channels):
+        if index != 0:
+            continue
+        name = _name(channel).strip()
+        if name and name.casefold() not in _MODEM_PRESET_NAMES:
+            return False
+        settings = getattr(channel, "settings", None)
+        return psk_is_public(getattr(settings, "psk", b""))
+    return False
 
 
 def gateway_channel_warning(channels) -> str:

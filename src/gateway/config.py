@@ -167,19 +167,20 @@ FIELD_SMART_MIN_DISTANCE_M = 100
 FIELD_CHANNEL_PSK = os.getenv("FIELD_CHANNEL_PSK", "default").strip() or "default"
 FIELD_CHANNEL_POSITION_PRECISION = int(os.getenv("FIELD_CHANNEL_POSITION_PRECISION", "32"))
 
-# Display names of Meshtastic modem presets. isDefaultChannel is true when the
-# PSK is the public key and the channel name equals the preset (or is empty).
+# Display names from firmware 2.7.26 DisplayFormatters.cpp. isDefaultChannel is
+# true when the PSK is the public key and the channel name equals one of these
+# (or is empty). Compared case-insensitively.
 _MODEM_PRESET_NAMES = frozenset(
     {
-        "longfast",
-        "longslow",
-        "verylongslow",
-        "mediumslow",
-        "mediumfast",
+        "shortturbo",
         "shortslow",
         "shortfast",
-        "longmoderate",
-        "shortturbo",
+        "mediumslow",
+        "mediumfast",
+        "longslow",
+        "longfast",
+        "longturbo",
+        "longmod",
     }
 )
 

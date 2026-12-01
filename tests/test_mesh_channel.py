@@ -8,11 +8,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from gateway.config import reject_default_field_channel_name
+from gateway.config import _MODEM_PRESET_NAMES, reject_default_field_channel_name
 from gateway.mesh_channel import (
     CHANNELS_FULL,
     apply_field_profile_to_node,
     channel_status,
+    primary_is_default_channel,
     snapshot_channels,
 )
 
@@ -170,6 +171,30 @@ def test_startup_rejects_an_empty_or_preset_channel_name():
     with pytest.raises(SystemExit, match="FIELD_CHANNEL_NAME"):
         reject_default_field_channel_name("  longfast  ")
     assert reject_default_field_channel_name("osmnotes") == "osmnotes"
+    with pytest.raises(SystemExit, match="FIELD_CHANNEL_NAME"):
+        reject_default_field_channel_name("LongTurbo")
+    with pytest.raises(SystemExit, match="FIELD_CHANNEL_NAME"):
+        reject_default_field_channel_name("longmod")
+    assert "verylongslow" not in _MODEM_PRESET_NAMES
+    assert "longmoderate" not in _MODEM_PRESET_NAMES
+    assert reject_default_field_channel_name("custom") == "custom"
+
+    script = (
+        Path(__file__).resolve().parents[1] / "scripts" / "configurar_canal_gateway.sh"
+    ).read_text(encoding="utf-8")
+    for name in _MODEM_PRESET_NAMES:
+        assert name in script
+    assert "verylongslow" not in script
+    assert "longmoderate" not in script
+
+
+def test_primary_is_default_only_for_the_public_preset():
+    assert primary_is_default_channel([_channel(0, 1, name="LongFast", psk=b"\x01")]) is True
+    assert primary_is_default_channel([_channel(0, 1, name="", psk=b"\x01")]) is True
+    assert primary_is_default_channel([_channel(0, 1, name="LongTurbo", psk=b"\x01")]) is True
+    assert primary_is_default_channel([_channel(0, 1, name="ops", psk=b"\x01")]) is False
+    assert primary_is_default_channel([_channel(0, 1, name="LongFast", psk=b"\x09")]) is False
+    assert primary_is_default_channel([]) is False
 
     env = os.environ.copy()
     env["FIELD_CHANNEL_NAME"] = "LongFast"
