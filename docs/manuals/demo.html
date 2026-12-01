@@ -39,7 +39,7 @@
 
   <h2>La víspera, 15 minutos a solas</h2>
   <ol class="steps">
-    <li>Pi encendida, Heltec con antena, <code>DRY_RUN=false</code>, región ANZ en el Heltec y en el T-Echo, mismo canal.</li>
+    <li>Pi encendida, Heltec con antena, <code>DRY_RUN=false</code>, región ANZ en el Heltec y en el T-Echo. El canal 0 sigue siendo el público. La posición del T-Echo sale por el canal secundario <code>osmnotes</code> (la ficha del tablero o la tarjeta de campo).</li>
     <li><code>bash scripts/health_check.sh</code> termina en <code>Result: OK TO OPERATE</code> sin líneas <code>FAIL</code>.</li>
     <li>Desde el T-Echo, al aire libre: <code>#osmstatus</code>. Tiene que llegar el mensaje directo con <code>Internet: ✅ OK</code>.</li>
     <li>Apaga el hotspot. Segundo <code>#osmstatus</code>: <code>Internet: ❌ NO</code>. Enciéndelo de nuevo y comprueba que vuelve a <code>✅ OK</code>.</li>
@@ -154,7 +154,7 @@ https://www.openstreetmap.org/note/……</pre>
   <ul class="clean">
     <li>Esta página abierta en el portátil (archivo local).</li>
     <li>Pi + Heltec + antena + power bank. HDMI solo como respaldo.</li>
-    <li>Un T-Echo cargado, ya emparejado, región ANZ, mismo canal, rol CLIENT.</li>
+    <li>Un T-Echo cargado, ya emparejado, región ANZ, canal público más <code>osmnotes</code>, rol CLIENT.</li>
     <li>Hotspot del teléfono del facilitador, probado la víspera con la Pi.</li>
     <li>Tarjetas de campo impresas si vas a dejar radios en manos del grupo.</li>
   </ul>
