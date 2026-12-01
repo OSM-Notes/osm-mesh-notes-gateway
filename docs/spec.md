@@ -77,7 +77,7 @@ Prioridades:
   - Otras partes del mundo: cambiar `LORA_REGION` y la app de cada nodo (p. ej. `US`, `EU_868`).
 - **Canal 0**: **público** (nombre vacío o `LongFast`, clave `AQ==`) en el despliegue de referencia. No se renombra: el slot de frecuencia sale del nombre del canal principal. Con otro nombre se pierde el alcance de los repetidores públicos. Un `#osmnote` puede seguir llegando por ese canal.
 - **Canal secundario `osmnotes`**: clave pública `AQ==` (`FIELD_CHANNEL_PSK=default`; no es secreta) y `position_precision` 32 (`FIELD_CHANNEL_POSITION_PRECISION`). La posición de los nodos de campo sale por aquí. El canal 0 queda con precisión 0, así el firmware no lo toma como canal de posición.
-- **Nombre**: `FIELD_CHANNEL_NAME` (por defecto `osmnotes`). Vacío o igual a un preset de módem (`LongFast` y el resto) aborta el arranque: con la clave pública eso vuelve a ser canal por defecto.
+- **Nombre**: `FIELD_CHANNEL_NAME` (por defecto `osmnotes`). Vacío o igual a un preset de módem del firmware 2.7.26 (`ShortTurbo`, `ShortSlow`, `ShortFast`, `MediumSlow`, `MediumFast`, `LongSlow`, `LongFast`, `LongTurbo`, `LongMod`; sin distinguir mayúsculas) aborta el arranque: con la clave pública eso vuelve a ser canal por defecto.
 
 Cualquier nodo en la misma región y en esos canales puede leer y escribir. El gateway solo actúa ante comandos. El nombre del nodo del puesto (`osm-notes-bot`, §15) aparece en la lista de nodos de quien esté en la misma región y frecuencia: es la otra forma de descubrir el gateway, además del anuncio diario (§14).
 
@@ -123,7 +123,7 @@ Perfil de campo. No cambia el nombre del nodo, las claves privadas ni los demás
 
 Huecos que vuelven a mostrar el botón: `channel` (no está `osmnotes` o la clave no es la pública), `channel_position` (está, pero la precisión no es 32), `primary_position` (el canal 0 no tiene precisión 0).
 
-Si los 8 índices están ocupados, no se escribe nada y la ficha lo dice. La escritura del canal y la de región, rol y posición van en la misma transacción de ajustes cuando el radio la ofrece. Al terminar, el firmware reinicia. La ficha vuelve a leer. Si `position_broadcast_secs` no sigue en 60 o el mínimo inteligente no sigue en 15, muestra «el firmware revirtió los intervalos: revisa el canal».
+Si los 8 índices están ocupados, no se escribe nada y la ficha lo dice. La escritura del canal y la de región, rol y posición van en la misma transacción de ajustes cuando el radio la ofrece. Al terminar, el firmware reinicia 7 s después (`DEFAULT_REBOOT_SECONDS`) y solo al arrancar aplica los mínimos de 3600 s y 300 s. La ficha no acepta una lectura de esa ventana: espera a que `uptimeSeconds` vuelva a empezar, o al menos 10 s. Si entonces `position_broadcast_secs` no sigue en 60 o el mínimo inteligente no sigue en 15, muestra «el firmware revirtió los intervalos: revisa el canal».
 
 «Tiene GPS» es el modelo, no un fix. Un error de escritura se puede reintentar desde la misma ficha. Un nodo que solo se oye por la malla no se configura.
 
@@ -165,7 +165,11 @@ Ese mínimo de 60 s solo se conserva si la posición no sale por un canal por de
 - `position_broadcast_secs` pasa a un mínimo de 3600 s (12 h si el rol es ROUTER);
 - `broadcast_smart_minimum_interval_secs` pasa a un mínimo de 300 s.
 
-`Channels::isDefaultChannel` solo es verdadero si la clave es la pública `AQ==` y el nombre es el del preset (vacío o `LongFast` en el preset de referencia). Un canal llamado `osmnotes` con esa misma clave pública no es canal por defecto, y 60 s y 15 s sobreviven al reinicio. El canal 0 se deja como el preset para no mover el slot de frecuencia.
+`Channels::isDefaultChannel` solo es verdadero si la clave es la pública `AQ==` y el nombre es el del preset (vacío o uno de `ShortTurbo`, `ShortSlow`, `ShortFast`, `MediumSlow`, `MediumFast`, `LongSlow`, `LongFast`, `LongTurbo`, `LongMod`). Un canal llamado `osmnotes` con esa misma clave pública no es canal por defecto, y 60 s y 15 s sobreviven al reinicio. El canal 0 se deja como el preset para no mover el slot de frecuencia.
+
+Esos mínimos se aplican al construir `NodeDB`, no al guardar. El reinicio ocurre 7 s después del commit. Una lectura anterior todavía muestra 60 s y 15 s.
+
+El texto de «canal público» (el rechazo de GPS viejo y el DM de intervalos más lentos que `POS_MAX`) solo se envía si el canal 0 del radio del puesto también es un canal por defecto. Un canal principal con clave propia no lo recibe. `MessageToDict` omite `channel` cuando vale 0; si el paquete no trae la llave, se usa `raw.channel` y, si tampoco está, el índice 0.
 
 Código de esa versión: [`NodeDB.cpp`](https://github.com/meshtastic/firmware/blob/54e0d8d/src/mesh/NodeDB.cpp) (`positionUsesDefaultChannel`) y [`Channels.cpp`](https://github.com/meshtastic/firmware/blob/54e0d8d/src/mesh/Channels.cpp) (`isDefaultChannel`).
 
@@ -174,7 +178,7 @@ Código de esa versión: [`NodeDB.cpp`](https://github.com/meshtastic/firmware/b
 | Condición | Resultado |
 |-----------|-----------|
 | Sin posición en cache ni `node_info` usable | Rechazar (sin GPS) |
-| Edad > `POS_MAX` | Rechazar (GPS viejo). Primer DM: >2 min. Si esa posición llegó por el canal 0 (el público), el mismo DM dice que falta `osmnotes`, no solo que el GPS está viejo. Segundo DM: hora local de esa posición, edad, coordenadas y enlace OSM |
+| Edad > `POS_MAX` | Rechazar (GPS viejo). Primer DM: >2 min. Si esa posición llegó por el índice 0 y el canal 0 del puesto es un canal por defecto, el mismo DM dice que falta `osmnotes`, no solo que el GPS está viejo. Segundo DM, programado y no en el hilo de recepción: hora local de esa posición, edad, coordenadas y enlace OSM |
 | `POS_GOOD` < edad ≤ `POS_MAX` | Aceptar + prefijo `[posición aproximada]` |
 | edad ≤ `POS_GOOD` | Aceptar normal |
 | Precisión conocida peor que `GPS_PRECISION_MAX_METERS` (100 m) | Rechazar. Si el paquete no trae `precision_bits` ni HDOP/PDOP, se acepta igual que antes |
