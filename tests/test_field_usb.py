@@ -4,6 +4,7 @@ import time
 from unittest.mock import patch
 
 from gateway.field_usb import (
+    FIRMWARE_REVERTED_INTERVALS,
     FieldUsbService,
     _usb_from_sysfs,
     describe,
@@ -12,6 +13,7 @@ from gateway.field_usb import (
     looks_like_radio,
     model_has_gnss,
 )
+from gateway.mesh_channel import FieldChannelError
 
 READY = {
     "node_id": "!6226a0c9",
@@ -24,14 +26,20 @@ READY = {
     "smart_interval": 15,
     "smart_distance": 100,
     "gps_update": 120,
+    "field_channel_present": True,
+    "field_channel_psk_ok": True,
+    "field_channel_precision": 32,
+    "primary_position_precision": 0,
 }
 
 
 class _Session:
-    def __init__(self, info=None, fail=None, hang=0):
+    def __init__(self, info=None, fail=None, hang=0, after=None, apply_error=None):
         self.info = dict(READY if info is None else info)
         self.fail = fail
         self.hang = hang
+        self.after = after
+        self.apply_error = apply_error
         self.applied = False
         self.closed = False
         self.reads = 0
@@ -46,6 +54,14 @@ class _Session:
 
     def apply_field_profile(self):
         self.applied = True
+        if self.apply_error:
+            raise self.apply_error
+        if self.after is not None:
+            return dict(self.after)
+        confirmed = dict(self.info)
+        confirmed["broadcast_secs"] = 60
+        confirmed["smart_interval"] = 15
+        return confirmed
 
     def close(self):
         self.closed = True
@@ -81,7 +97,26 @@ def test_gaps_name_only_what_is_wrong():
     assert field_profile_gaps(stale) == ["role", "broadcast"]
 
 
-def test_question_names_the_profile_and_leaves_the_channel_alone():
+def test_gaps_for_the_secondary_channel_and_precisions():
+    missing = dict(
+        READY,
+        field_channel_present=False,
+        field_channel_psk_ok=False,
+        field_channel_precision=None,
+    )
+    assert field_profile_gaps(missing) == ["channel"]
+
+    wrong_psk = dict(READY, field_channel_psk_ok=False)
+    assert field_profile_gaps(wrong_psk) == ["channel"]
+
+    coarse = dict(READY, field_channel_precision=16)
+    assert field_profile_gaps(coarse) == ["channel_position"]
+
+    inverted = dict(READY, field_channel_precision=0, primary_position_precision=32)
+    assert field_profile_gaps(inverted) == ["channel_position", "primary_position"]
+
+
+def test_question_names_the_secondary_channel_and_leaves_the_node_name():
     text = describe(
         {
             "port": "/dev/ttyACM0",
@@ -95,7 +130,8 @@ def test_question_names_the_profile_and_leaves_the_channel_alone():
     assert "ango (!6226a0c9)" in text
     assert "CLIENT" in text
     assert "60" in text
-    assert "canal" in text
+    assert "osmnotes" in text
+    assert "nombre del nodo" in text
 
 
 def test_gateway_port_is_ignored_and_a_ready_techo_is_not_asked(tmp_path):
@@ -228,6 +264,54 @@ def test_unplug_drops_the_card():
     ports.clear()
     service.poll_once()
     assert service.snapshot() == []
+
+
+def test_reboot_readback_of_3600_and_300_is_shown_on_the_card():
+    session = _Session(
+        dict(READY, broadcast_secs=3600, smart_interval=300),
+        after=dict(READY, broadcast_secs=3600, smart_interval=300),
+    )
+
+    def usb_for(port):
+        return {
+            "vendor": "239a",
+            "product_id": "4405",
+            "product": "TTGO_eink",
+            "manufacturer": "LILYGO",
+        }
+
+    service = _service({"/dev/ttyACM0": session}, ["/dev/ttyACM0"], usb_for)
+    service.poll_once()
+    assert service.snapshot()[0]["status"] == "needs_config"
+    done = service.configure("/dev/ttyACM0")
+    assert session.applied is True
+    assert done["ok"] is False
+    assert done["device"]["status"] == "reverted"
+    assert FIRMWARE_REVERTED_INTERVALS in done["device"]["message"]
+
+
+def test_a_full_channel_table_is_reported_and_not_marked_ready():
+    session = _Session(
+        dict(READY, field_channel_present=False, field_channel_psk_ok=False),
+        apply_error=FieldChannelError(
+            "No hay un índice de canal libre (los 8 están ocupados). No se escribió nada."
+        ),
+    )
+
+    def usb_for(port):
+        return {
+            "vendor": "239a",
+            "product_id": "4405",
+            "product": "TTGO_eink",
+            "manufacturer": "LILYGO",
+        }
+
+    service = _service({"/dev/ttyACM0": session}, ["/dev/ttyACM0"], usb_for)
+    service.poll_once()
+    done = service.configure("/dev/ttyACM0")
+    assert done["ok"] is False
+    assert "No se escribió nada" in done["device"]["message"]
+    assert service.snapshot()[0]["status"] == "error"
 
 
 def test_usb_identity_follows_the_tty_symlink(tmp_path):

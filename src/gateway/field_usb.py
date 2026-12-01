@@ -2,17 +2,25 @@
 
 The gateway port (``SERIAL_PORT``) stays on ``CLIENT_MUTE`` and is never offered
 this profile. A second USB serial port is read once. The dashboard asks before
-anything is written. Channel, name, and keys are left alone.
+anything is written.
+
+The profile writes the secondary ``osmnotes`` channel (public PSK, position
+precision 32) and sets the primary channel's position precision to 0. It does
+not change the node name, private keys, or any other channel. The primary
+channel keeps its name so the frequency slot stays on the public preset.
 """
 
 import glob
 import logging
 import os
 import threading
+import time
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
 from .config import (
+    FIELD_CHANNEL_NAME,
+    FIELD_CHANNEL_POSITION_PRECISION,
     FIELD_GPS_UPDATE_SECS,
     FIELD_POSITION_BROADCAST_SECS,
     FIELD_PROBE_TIMEOUT,
@@ -22,6 +30,11 @@ from .config import (
     LORA_REGION,
     SERIAL_PORT,
 )
+from .mesh_channel import apply_field_profile_to_node, channel_status
+
+# Shown when a reboot readback is not the 60 s / 15 s profile. The firmware
+# puts those floors back when position still leaves on a default channel.
+FIRMWARE_REVERTED_INTERVALS = "el firmware revirtió los intervalos: revisa el canal"
 
 logger = logging.getLogger(__name__)
 
@@ -110,6 +123,15 @@ def field_profile_gaps(info: Dict[str, object]) -> List[str]:
         gaps.append("smart_distance")
     if info.get("gps_update") != FIELD_GPS_UPDATE_SECS:
         gaps.append("gps_update")
+    if not info.get("field_channel_present") or not info.get("field_channel_psk_ok"):
+        gaps.append("channel")
+    if (
+        info.get("field_channel_present")
+        and info.get("field_channel_precision") != FIELD_CHANNEL_POSITION_PRECISION
+    ):
+        gaps.append("channel_position")
+    if info.get("primary_position_precision") != 0:
+        gaps.append("primary_position")
     return gaps
 
 
@@ -146,8 +168,12 @@ def describe(device: Dict[str, object]) -> str:
             f"posición cada {FIELD_POSITION_BROADCAST_SECS} s, "
             f"difusión inteligente {FIELD_SMART_MIN_INTERVAL_SECS} s"
             f"/{FIELD_SMART_MIN_DISTANCE_M} m, GPS cada {FIELD_GPS_UPDATE_SECS} s. "
-            "No cambia canal ni nombre."
+            f"Canal secundario {FIELD_CHANNEL_NAME} (clave pública) con la posición precisa; "
+            "el canal principal deja de enviar posición. "
+            "No cambia el nombre del nodo ni los demás canales."
         )
+    if status == "reverted":
+        return FIRMWARE_REVERTED_INTERVALS
     if status == "applying":
         return f"Configurando {who}…"
     if status == "ready":
@@ -166,7 +192,7 @@ def _public_view(device: Dict[str, object]) -> Dict[str, object]:
         "model": device.get("model") or "",
         "node_id": device.get("node_id") or "",
         "has_gnss": device.get("has_gnss"),
-        "can_apply": device.get("status") in ("needs_config", "error"),
+        "can_apply": device.get("status") in ("needs_config", "error", "reverted"),
     }
 
 
@@ -340,7 +366,7 @@ class _MeshtasticSession(RadioSession):
         user = info.get("user") or {}
         self.node = self.iface.getNode("^local")
         position = self.node.localConfig.position
-        return {
+        facts = {
             "node_id": user.get("id") or "",
             "long_name": user.get("longName") or "",
             "hw_model": hardware_name(user.get("hwModel")),
@@ -352,29 +378,33 @@ class _MeshtasticSession(RadioSession):
             "smart_distance": int(position.broadcast_smart_minimum_distance),
             "gps_update": int(position.gps_update_interval),
         }
+        facts.update(channel_status(getattr(self.node, "channels", None)))
+        return facts
 
-    def apply_field_profile(self) -> None:
+    def apply_field_profile(self) -> Dict[str, object]:
+        """Write the profile, then read it back after the firmware reboot.
+
+        The returned dict is the post-reboot read. Callers compare
+        ``broadcast_secs`` and ``smart_interval`` with the 60 s / 15 s profile.
+        """
         if self.node is None:
             raise RuntimeError("radio config was not read")
-        region = _region_enum()
-        role = _role_enum()
-        target = getattr(region, LORA_REGION)
-        self.node.localConfig.lora.region = target
-        self.node.localConfig.device.role = role.CLIENT
-        position = self.node.localConfig.position
-        position.position_broadcast_secs = FIELD_POSITION_BROADCAST_SECS
-        position.position_broadcast_smart_enabled = True
-        position.broadcast_smart_minimum_interval_secs = FIELD_SMART_MIN_INTERVAL_SECS
-        position.broadcast_smart_minimum_distance = FIELD_SMART_MIN_DISTANCE_M
-        position.gps_update_interval = FIELD_GPS_UPDATE_SECS
-        transactional = hasattr(self.node, "beginSettingsTransaction")
-        if transactional:
-            self.node.beginSettingsTransaction()
-        self.node.writeConfig("lora")
-        self.node.writeConfig("device")
-        self.node.writeConfig("position")
-        if transactional:
-            self.node.commitSettingsTransaction()
+        apply_field_profile_to_node(self.node)
+        self.close()
+        return self._read_after_reboot()
+
+    def _read_after_reboot(self) -> Dict[str, object]:
+        """The radio reboots when the settings transaction commits."""
+        deadline = time.monotonic() + 40
+        last_error: Optional[BaseException] = None
+        while time.monotonic() < deadline:
+            try:
+                return self.read()
+            except Exception as exc:
+                last_error = exc
+                self.close()
+                time.sleep(2)
+        raise RuntimeError(f"radio did not answer after reboot: {last_error}")
 
     def close(self) -> None:
         if self.iface is not None:
@@ -464,16 +494,21 @@ class FieldUsbService:
             return {"ok": False, "error": "puerto no permitido", "device": None}
         with self._lock:
             current = self._states.get(port)
-            if current is None or current.get("status") not in ("needs_config", "error"):
+            if current is None or current.get("status") not in (
+                "needs_config",
+                "error",
+                "reverted",
+            ):
                 return {"ok": False, "error": "no hay nada que configurar", "device": None}
             current = dict(current)
             current["status"] = "applying"
             self._states[port] = current
+        confirmed: Dict[str, object] = {}
         try:
             session = self._open_radio(port)
             try:
                 session.read()
-                session.apply_field_profile()
+                confirmed = session.apply_field_profile()
             finally:
                 session.close()
         except Exception as exc:
@@ -484,6 +519,32 @@ class FieldUsbService:
             failed["probed"] = True
             self._store(failed)
             return {"ok": False, "error": str(exc), "device": _public_view(failed)}
+        if not isinstance(confirmed, dict):
+            confirmed = {}
+        broadcast = confirmed.get("broadcast_secs")
+        smart_interval = confirmed.get("smart_interval")
+        if (
+            broadcast != FIELD_POSITION_BROADCAST_SECS
+            or smart_interval != FIELD_SMART_MIN_INTERVAL_SECS
+        ):
+            reverted = dict(current)
+            reverted.update(confirmed)
+            reverted["status"] = "reverted"
+            reverted["error"] = FIRMWARE_REVERTED_INTERVALS
+            reverted["probed"] = True
+            self._store(reverted)
+            logger.warning(
+                "Field radio %s on %s kept broadcast %s s and smart minimum %s s",
+                reverted.get("node_id"),
+                port,
+                broadcast,
+                smart_interval,
+            )
+            return {
+                "ok": False,
+                "error": FIRMWARE_REVERTED_INTERVALS,
+                "device": _public_view(reverted),
+            }
         ready = dict(current)
         ready.update(
             {
