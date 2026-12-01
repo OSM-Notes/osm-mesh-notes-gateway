@@ -157,13 +157,63 @@ FIELD_GPS_UPDATE_SECS = 120
 FIELD_SMART_MIN_INTERVAL_SECS = 15
 FIELD_SMART_MIN_DISTANCE_M = 100
 
+# Secondary channel that carries field positions. The primary channel stays the
+# public preset (empty name or LongFast) so the frequency slot, and the public
+# repeaters, do not change. The PSK "default" is the well-known public key
+# AQ== (one byte 0x01). It is not a secret.
+# Firmware 2.7 treats that public key plus a preset name as a default channel
+# and then raises position intervals above POS_MAX. An empty name or a preset
+# name must fail startup. See mesh_channel.py.
+FIELD_CHANNEL_PSK = os.getenv("FIELD_CHANNEL_PSK", "default").strip() or "default"
+FIELD_CHANNEL_POSITION_PRECISION = int(os.getenv("FIELD_CHANNEL_POSITION_PRECISION", "32"))
+
+# Display names of Meshtastic modem presets. isDefaultChannel is true when the
+# PSK is the public key and the channel name equals the preset (or is empty).
+_MODEM_PRESET_NAMES = frozenset(
+    {
+        "longfast",
+        "longslow",
+        "verylongslow",
+        "mediumslow",
+        "mediumfast",
+        "shortslow",
+        "shortfast",
+        "longmoderate",
+        "shortturbo",
+    }
+)
+
+
+def reject_default_field_channel_name(name: str) -> str:
+    """Return the stripped name, or exit when it would be a default channel."""
+    cleaned = (name or "").strip()
+    if not cleaned or cleaned.casefold() in _MODEM_PRESET_NAMES:
+        raise SystemExit(
+            "FIELD_CHANNEL_NAME is "
+            f"{cleaned!r}. An empty name or a modem preset name (for example "
+            "LongFast) with the public key is a default channel. Firmware 2.7 "
+            "then raises position_broadcast_secs to at least 3600 s (12 h on a "
+            "ROUTER) and broadcast_smart_minimum_interval_secs to at least 300 s, "
+            "so #osmnote is rejected as stale GPS. Set FIELD_CHANNEL_NAME=osmnotes."
+        )
+    if len(cleaned.encode("utf-8")) >= 12:
+        raise SystemExit(
+            f"FIELD_CHANNEL_NAME {cleaned!r} is longer than 11 bytes. "
+            "Meshtastic channel names must be shorter."
+        )
+    return cleaned
+
+
+FIELD_CHANNEL_NAME = reject_default_field_channel_name(os.getenv("FIELD_CHANNEL_NAME", "osmnotes"))
+
 # Worker intervals (seconds)
 WORKER_INTERVAL = 30
 NOTIFICATION_ANTI_SPAM_WINDOW = 60  # seconds
 NOTIFICATION_ANTI_SPAM_MAX = 3  # max notifications per window
 
-# Daily broadcast (optional)
-DAILY_BROADCAST_ENABLED = os.getenv("DAILY_BROADCAST_ENABLED", "false").lower() == "true"
+# Daily broadcast on the public channel so nearby nodes learn the gateway exists.
+# The reference deployment leaves this on. Set false to silence it.
+DAILY_BROADCAST_ENABLED = os.getenv("DAILY_BROADCAST_ENABLED", "true").lower() == "true"
 
 # Replies go out when the command is heard. A direct-message miss comes from a
 # stale node key, not from this wait. Above zero, identical copies collapse and
