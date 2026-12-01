@@ -99,6 +99,17 @@ def test_reply_waits_until_the_node_stops_retrying(notifications, serial, monkey
     assert all(call.kwargs["want_ack"] is True for call in serial.send_dm.call_args_list)
 
 
+def test_forget_runs_after_the_reply_is_sent(notifications, serial):
+    order = []
+    serial.send_dm.side_effect = lambda *args, **kwargs: order.append("send") or True
+    notifications.send_command_response(
+        "node1",
+        "adiós",
+        on_sent=lambda: order.append("forget"),
+    )
+    assert order == ["send", "forget"]
+
+
 def test_five_osmstatus_always_send(notifications, db, serial, monkeypatch):
     """Command replies are not throttled: five #osmstatus produce five DMs."""
     monkeypatch.setattr("requests.get", lambda *args, **kwargs: Mock(status_code=200))

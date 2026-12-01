@@ -543,3 +543,18 @@ msgstr "When your recent path is clear, the note adds the direction you arrived 
 msgid "Llegó caminando hacia el {cardinal} (últimos ~{meters} m)."
 msgstr "Arrived on foot toward {cardinal} (last ~{meters} m)."
 
+msgid "• #osmforget - Olvidar la clave de este radio en el puesto\n"
+msgstr "• #osmforget - Forget this radio's key on the gateway\n"
+
+msgid "🔑 #osmforget\n"
+msgstr "🔑 #osmforget\n"
+
+msgid "Olvida la clave de este radio en el puesto. Solo después de flashear.\n"
+msgstr "Forgets this radio's key on the gateway. Only after a reflash.\n"
+
+msgid "Borra también el nodo del puesto en tu T-Echo y luego manda #osmstatus.\n\n"
+msgstr "Also delete the gateway node on your T-Echo, then send #osmstatus.\n\n"
+
+msgid "Olvidé este radio en el puesto. Borra el nodo del puesto en tu T-Echo y luego manda #osmstatus."
+msgstr "Forgot this radio on the gateway. Delete the gateway node on your T-Echo, then send #osmstatus."
+

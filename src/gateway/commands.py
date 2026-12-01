@@ -162,6 +162,14 @@ def MSG_DUPLICATE(locale: Optional[str] = None, show_warning: bool = True):
     return message
 
 
+def MSG_FORGET(locale: Optional[str] = None):
+    return _(
+        "Olvidé este radio en el puesto. "
+        "Borra el nodo del puesto en tu T-Echo y luego manda #osmstatus.",
+        locale,
+    )
+
+
 def MSG_HELP(locale: Optional[str] = None):
     return (
         _("ℹ️ Comandos disponibles:\n\n", locale)
@@ -176,6 +184,7 @@ def MSG_HELP(locale: Optional[str] = None):
         )
         + _("• #osmstatus - Ver estado del gateway\n", locale)
         + _("• #osmretry [Q-id] - Reintentar notas fallidas\n", locale)
+        + _("• #osmforget - Olvidar la clave de este radio en el puesto\n", locale)
         + _("• #osmcount - Ver conteo de notas\n", locale)
         + _("• #osmlist [n] - Listar últimas notas\n", locale)
         + _("• #osmqueue - Ver tamaño de cola\n", locale)
@@ -232,6 +241,15 @@ def MSG_MORE_HELP(locale: Optional[str] = None):
         + _("🔁 #osmretry [Q-id]\n", locale)
         + _("Vuelve a encolar una nota tuya que OSM rechazó de forma definitiva.\n", locale)
         + _("Sin id, reintenta todas las tuyas. La de otro nodo se rechaza.\n\n", locale)
+        + _("🔑 #osmforget\n", locale)
+        + _(
+            "Olvida la clave de este radio en el puesto. Solo después de flashear.\n",
+            locale,
+        )
+        + _(
+            "Borra también el nodo del puesto en tu T-Echo y luego manda #osmstatus.\n\n",
+            locale,
+        )
         + _("📈 #osmcount\n", locale)
         + _("Muestra cuántas notas has creado:\n", locale)
         + _("• Notas creadas hoy\n", locale)
@@ -467,6 +485,9 @@ class CommandProcessor:
 
         if text_lower == "#osmstatus":
             return self._handle_status(node_id, user_lang)
+
+        if text_lower == "#osmforget":
+            return "osmforget", MSG_FORGET(user_lang)
 
         if text_lower.startswith("#osmcount"):
             _, count_msg = self._handle_count(node_id, user_lang)

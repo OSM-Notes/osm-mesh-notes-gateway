@@ -11,7 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A second Meshtastic USB radio can be identified from the LAN dashboard and, only after confirmation, set as a field reporter (region, `CLIENT`, 60 s position). The gateway radio and the channel are left alone. A probe that sticks is abandoned.
 
 ### Changed
-- A reply to the command just heard waits 30 s after the last copy from that node, then goes out one part at a time with an ack request. The sender is still retransmitting before that, and cannot hear the answer.
+- Command replies go out when the command is heard. The 30 s wait did not fix direct messages that failed because the node key was stale.
+
+### Added
+- `#osmforget` drops the sending node from the gateway radio, including its public key, after the reply is sent. The field radio still has to forget the gateway node. It is for a reflashed radio, not routine maintenance.
 
 ### Removed
 - Prebuilt microSD image. `scripts/prepare_golden_pi.sh`, `scripts/build_sd_image.sh`, and `docs/SD_IMAGE_RELEASE.md` are gone. A gateway is installed with `git checkout` and `sudo bash scripts/install_pi.sh`.

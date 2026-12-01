@@ -126,7 +126,7 @@ class NotificationManager:
         self.node_notification_times: Dict[str, List[float]] = defaultdict(list)
         self.geocoding = GeocodingService()
         self._reply_lock = threading.Lock()
-        self._pending_replies: Dict[str, List[str]] = defaultdict(list)
+        self._pending_replies: Dict[str, List[tuple]] = defaultdict(list)
         self._reply_timers: Dict[str, threading.Timer] = {}
 
     def send_ack(
@@ -216,28 +216,39 @@ class NotificationManager:
 
         self._schedule_reply(node_id, message)
 
-    def send_command_response(self, node_id: str, message: str):
-        """Send command response, splitting long messages if necessary."""
+    def send_command_response(self, node_id: str, message: str, on_sent=None):
+        """Send command response, splitting long messages if necessary.
+
+        ``on_sent`` runs after the parts are handed to the radio. ``#osmforget``
+        uses it so the reply still goes out with the old key.
+        """
         if config.DRY_RUN:
             logger.info(f"[DRY_RUN] Would send command response to {node_id}: {message[:50]}...")
             return
 
         # Command replies are not subject to Q→Note anti-spam.
-        self._schedule_reply(node_id, message)
+        self._schedule_reply(node_id, message, on_sent)
 
-    def _schedule_reply(self, node_id: str, message: str):
-        """Send after the node stops retransmitting the command we just heard.
+    def _schedule_reply(self, node_id: str, message: str, on_sent=None):
+        """Send the reply. A positive quiet time collapses identical copies.
 
-        A second copy of the same text restarts the wait and is not queued twice.
-        ``REPLY_QUIET_SECONDS <= 0`` sends on this call, which the tests use.
+        ``REPLY_QUIET_SECONDS <= 0`` sends on this call.
         """
         if REPLY_QUIET_SECONDS <= 0:
             self._transmit_reply(node_id, message)
+            if on_sent is not None:
+                on_sent()
             return
         with self._reply_lock:
             pending = self._pending_replies[node_id]
-            if message not in pending:
-                pending.append(message)
+            replaced = False
+            for index, (queued, _callback) in enumerate(pending):
+                if queued == message:
+                    pending[index] = (message, on_sent)
+                    replaced = True
+                    break
+            if not replaced:
+                pending.append((message, on_sent))
             previous = self._reply_timers.get(node_id)
             if previous is not None:
                 previous.cancel()
@@ -254,11 +265,13 @@ class NotificationManager:
     def _flush_replies(self, node_id: str):
         with self._reply_lock:
             timer = self._reply_timers.pop(node_id, None)
-            messages = self._pending_replies.pop(node_id, [])
+            queued = self._pending_replies.pop(node_id, [])
         if timer is not None:
             timer.cancel()
-        for message in messages:
+        for message, on_sent in queued:
             self._transmit_reply(node_id, message)
+            if on_sent is not None:
+                on_sent()
 
     def _transmit_reply(self, node_id: str, message: str):
         """Send one reply, one part after another. The radio repeats a part until it is acked."""

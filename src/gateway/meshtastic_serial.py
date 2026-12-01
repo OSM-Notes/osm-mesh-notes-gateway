@@ -904,6 +904,26 @@ class MeshtasticSerial:
             logger.error(f"Failed to send DM to {node_id}: {e}")
             return False
 
+    def forget_node(self, node_id: str) -> bool:
+        """Drop this node from the gateway radio, including its stored public key.
+
+        Only the sender of ``#osmforget`` is passed here. The channel and the
+        other nodes stay.
+        """
+        if DRY_RUN:
+            logger.info("[DRY_RUN] Would forget node %s", node_id)
+            return True
+        if not self.interface:
+            logger.warning("Interface not connected, cannot forget %s", node_id)
+            return False
+        try:
+            self.interface.localNode.removeNode(node_id)
+            logger.info("Forgot node %s on the gateway radio", node_id)
+            return True
+        except Exception as e:
+            logger.error("Failed to forget node %s: %s", node_id, e)
+            return False
+
     def send_broadcast(self, message: str) -> bool:
         """Send broadcast message."""
         if not self.interface:

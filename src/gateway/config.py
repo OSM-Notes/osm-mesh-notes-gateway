@@ -165,10 +165,10 @@ NOTIFICATION_ANTI_SPAM_MAX = 3  # max notifications per window
 # Daily broadcast (optional)
 DAILY_BROADCAST_ENABLED = os.getenv("DAILY_BROADCAST_ENABLED", "false").lower() == "true"
 
-# A node that hears no rebroadcast retries its own command for about 20 s and
-# cannot receive while it transmits. The reply waits until that node has been
-# quiet this long. Another copy restarts the wait. One second is still inside it.
-REPLY_QUIET_SECONDS = 30
+# Replies go out when the command is heard. A direct-message miss comes from a
+# stale node key, not from this wait. Above zero, identical copies collapse and
+# the reply waits until the node has been quiet this long.
+REPLY_QUIET_SECONDS = 0
 
 # Internationalization (i18n)
 LANGUAGE = os.getenv("LANGUAGE", "es")  # Default: Spanish

@@ -145,6 +145,7 @@ Usa #osmlist para ver detalles.</pre>
     <li>Comprueba Bluetooth: la app tiene que estar unida al T-Echo.</li>
     <li>Acércate al puesto o a otro radio con rol CLIENT. En calle con edificios el alcance es corto; con vista despejada llega más lejos. No hay una distancia fija.</li>
     <li>Vuelve a enviar <code>#osmstatus</code>. Si tampoco vuelve, el canal o la región no coinciden, o el puesto está apagado. Busca a quien opera la Raspberry. Tú no lo arreglas reiniciando el teléfono varias veces.</li>
+    <li>Si el puesto sí oye el comando y el chat con su nodo sigue vacío, la clave pública quedó vieja. Pasa después de flashear un radio, no en el uso normal. Manda <code>#osmforget</code> en el canal y, con el T-Echo conectado, borra el nodo del puesto en la app. Luego manda <code>#osmstatus</code> otra vez.</li>
   </ol>
 
   <h2>7. Comandos de bolsillo</h2>
@@ -162,6 +163,7 @@ Usa #osmlist para ver detalles.</pre>
       <tr><td><code>#osmnodes</code></td><td>Radios que el puesto ha visto, con posición redondeada y hace cuánto. Sirve para saber si tu nodo aparece.</td></tr>
       <tr><td><code>#osmlang</code></td><td>Muestra el idioma. <code>#osmlang en</code> o <code>#osmlang es</code> lo cambia solo para tu radio.</td></tr>
       <tr><td><code>#osmuser AngocA</code></td><td>Opcional. Nombre corto (hasta 16 letras, números, <code>_</code> o <code>-</code>). No es tu usuario de OpenStreetMap. La respuesta avisa que ese nombre se escribirá en las notas. <code>#osmuser</code> lo muestra. <code>#osmuser -</code> lo borra. Las notas que ya enviaste no cambian.</td></tr>
+      <tr><td><code>#osmforget</code></td><td>Poco frecuente. El puesto olvida la clave de tu radio. Úsalo solo después de flashear, cuando el comando llega y el chat directo sigue vacío. Borra también el nodo del puesto en tu T-Echo y vuelve a mandar <code>#osmstatus</code>.</td></tr>
     </tbody>
   </table>
   <p class="who">Ejemplo de #osmlist</p>

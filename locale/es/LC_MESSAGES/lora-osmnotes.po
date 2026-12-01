@@ -543,3 +543,18 @@ msgstr "Si el camino reciente es claro, la nota añade hacia dónde llegaste.\n"
 msgid "Llegó caminando hacia el {cardinal} (últimos ~{meters} m)."
 msgstr "Llegó caminando hacia el {cardinal} (últimos ~{meters} m)."
 
+msgid "• #osmforget - Olvidar la clave de este radio en el puesto\n"
+msgstr "• #osmforget - Olvidar la clave de este radio en el puesto\n"
+
+msgid "🔑 #osmforget\n"
+msgstr "🔑 #osmforget\n"
+
+msgid "Olvida la clave de este radio en el puesto. Solo después de flashear.\n"
+msgstr "Olvida la clave de este radio en el puesto. Solo después de flashear.\n"
+
+msgid "Borra también el nodo del puesto en tu T-Echo y luego manda #osmstatus.\n\n"
+msgstr "Borra también el nodo del puesto en tu T-Echo y luego manda #osmstatus.\n\n"
+
+msgid "Olvidé este radio en el puesto. Borra el nodo del puesto en tu T-Echo y luego manda #osmstatus."
+msgstr "Olvidé este radio en el puesto. Borra el nodo del puesto en tu T-Echo y luego manda #osmstatus."
+

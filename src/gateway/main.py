@@ -142,7 +142,15 @@ class Gateway:
         if command_type == "ignore":
             return
 
-        if command_type in [
+        if command_type == "osmforget":
+            if response:
+                self.notifications.send_command_response(
+                    node_id,
+                    response,
+                    on_sent=lambda: self.serial.forget_node(node_id),
+                )
+
+        elif command_type in [
             "osmhelp",
             "osmmorehelp",
             "osmstatus",

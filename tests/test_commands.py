@@ -161,6 +161,17 @@ def test_osmmorehelp(processor):
     assert "Para crear una nota" in response or "Crea una nota" in response
 
 
+def test_osmforget_names_only_this_radio(processor):
+    """#osmforget tells the sender to drop the gateway node too."""
+    cmd_type, response = processor.process_message("!6226a0c9", "#osmforget")
+    assert cmd_type == "osmforget"
+    assert "Olvidé este radio" in response
+    assert "#osmstatus" in response
+    again, same = processor.process_message("!6226a0c9", "#OSMFORGET")
+    assert again == "osmforget"
+    assert same == response
+
+
 def test_osmstatus(processor):
     """Test #osmstatus command."""
     cmd_type, response = processor.process_message("test_node", "#osmstatus")
