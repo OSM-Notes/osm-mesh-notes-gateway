@@ -1,6 +1,7 @@
 """Notification system for DM messages."""
 
 import logging
+import threading
 import time
 from collections import defaultdict
 from typing import Dict, List, Optional
@@ -10,6 +11,7 @@ from .commands import MSG_ACK_QUEUED, MSG_ACK_SUCCESS, MSG_DUPLICATE, MSG_Q_TO_N
 from .config import (
     NOTIFICATION_ANTI_SPAM_MAX,
     NOTIFICATION_ANTI_SPAM_WINDOW,
+    REPLY_QUIET_SECONDS,
 )
 from .database import Database
 from .geocoding import GeocodingService
@@ -123,6 +125,9 @@ class NotificationManager:
         self.db = db
         self.node_notification_times: Dict[str, List[float]] = defaultdict(list)
         self.geocoding = GeocodingService()
+        self._reply_lock = threading.Lock()
+        self._pending_replies: Dict[str, List[str]] = defaultdict(list)
+        self._reply_timers: Dict[str, threading.Timer] = {}
 
     def send_ack(
         self,
@@ -201,24 +206,7 @@ class NotificationManager:
             return
 
         if message:
-            # Split message if too long
-            parts = split_long_message(message)
-
-            # Send all parts with delays. Replies to the note just sent are not throttled.
-            for i, part in enumerate(parts):
-                if i > 0:
-                    # Wait between parts to avoid overwhelming the node
-                    # Increased delay to 3 seconds for better reliability
-                    logger.debug(f"Waiting before sending ACK part {i+1}/{len(parts)}")
-                    time.sleep(3.0)
-                success = self.serial.send_dm(node_id, part)
-                if success:
-                    logger.info(
-                        f"Successfully sent ACK part {i+1}/{len(parts)} to {node_id} ({len(part.encode('utf-8'))} bytes)"
-                    )
-                else:
-                    logger.error(f"Failed to send ACK part {i+1}/{len(parts)} to {node_id}")
-                    break
+            self._schedule_reply(node_id, message)
 
     def send_reject(self, node_id: str, message: str):
         """Send rejection message. Always delivered for the note the user just sent."""
@@ -226,8 +214,7 @@ class NotificationManager:
             logger.info(f"[DRY_RUN] Would send reject to {node_id}: {message[:50]}...")
             return
 
-        if not self.serial.send_dm(node_id, message):
-            logger.error(f"Failed to send reject to {node_id}")
+        self._schedule_reply(node_id, message)
 
     def send_command_response(self, node_id: str, message: str):
         """Send command response, splitting long messages if necessary."""
@@ -235,18 +222,52 @@ class NotificationManager:
             logger.info(f"[DRY_RUN] Would send command response to {node_id}: {message[:50]}...")
             return
 
-        # Split message if too long. Command replies are not subject to Q→Note anti-spam.
-        parts = split_long_message(message)
+        # Command replies are not subject to Q→Note anti-spam.
+        self._schedule_reply(node_id, message)
 
+    def _schedule_reply(self, node_id: str, message: str):
+        """Send after the node stops retransmitting the command we just heard.
+
+        A second copy of the same text restarts the wait and is not queued twice.
+        ``REPLY_QUIET_SECONDS <= 0`` sends on this call, which the tests use.
+        """
+        if REPLY_QUIET_SECONDS <= 0:
+            self._transmit_reply(node_id, message)
+            return
+        with self._reply_lock:
+            pending = self._pending_replies[node_id]
+            if message not in pending:
+                pending.append(message)
+            previous = self._reply_timers.get(node_id)
+            if previous is not None:
+                previous.cancel()
+            timer = threading.Timer(REPLY_QUIET_SECONDS, self._flush_replies, args=(node_id,))
+            timer.daemon = True
+            self._reply_timers[node_id] = timer
+            timer.start()
+        logger.info(
+            "Reply to %s waits %ss after the last copy",
+            node_id,
+            REPLY_QUIET_SECONDS,
+        )
+
+    def _flush_replies(self, node_id: str):
+        with self._reply_lock:
+            timer = self._reply_timers.pop(node_id, None)
+            messages = self._pending_replies.pop(node_id, [])
+        if timer is not None:
+            timer.cancel()
+        for message in messages:
+            self._transmit_reply(node_id, message)
+
+    def _transmit_reply(self, node_id: str, message: str):
+        """Send one reply, one part after another. The radio repeats a part until it is acked."""
+        parts = split_long_message(message)
         logger.info(f"Sending {len(parts)} parts to {node_id}")
         for i, part in enumerate(parts):
             if i > 0:
-                # Longer delay between parts to ensure mesh network can handle them
-                # Meshtastic mesh networks may need more time to propagate messages
-                # Increased delay to 3.5 seconds to reduce packet loss (especially for osmhelp/osmmorehelp)
-                logger.debug(f"Waiting before sending part {i+1}/{len(parts)}")
                 time.sleep(3.5)
-            success = self.serial.send_dm(node_id, part)
+            success = self.serial.send_dm(node_id, part, want_ack=True)
             if success:
                 logger.info(
                     f"Successfully sent part {i+1}/{len(parts)} to {node_id} ({len(part.encode('utf-8'))} bytes)"

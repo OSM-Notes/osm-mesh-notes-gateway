@@ -265,7 +265,8 @@ Los textos exactos viven en `commands.py` + gettext (`locale/`). Decisiones de p
 - GPS viejo: mensaje indica **>2 min** (alineado con `POS_MAX=120`).
 - ACK de éxito puede incluir línea `📍 Ubicación: …` vía Nominatim si hay red.
 - Notas OSM incluyen atribución del proyecto al final del texto. Si hay `approach_text`, el POST lo inserta antes de esa atribución. Si la nota tiene `reporter_alias`, el POST añade una línea `Equipo: …` después. El alias se valida otra vez al enviar; un valor que no cumple el formato no se escribe.
-- Mensajes largos se parten en varias DMs (`notifications.split_long_message`).
+- Mensajes largos se parten en varias DMs (`notifications.split_long_message`). Las partes salen de una en una, con 3,5 s entre ellas, y cada una lleva `[n/N]`.
+- La respuesta al comando o a la nota que el nodo acaba de enviar espera `REPLY_QUIET_SECONDS` (30) desde la última copia oída de ese nodo. Otra copia reinicia la espera. El mismo texto pendiente se manda una sola vez. El DM pide acuse para que el radio del puesto lo repita hasta que el otro lo confirme. Un segundo sigue dentro de la retransmisión del emisor y no sirve. Q→Note no espera: esa nota ya no está en esa ráfaga.
 
 ### 10.1 Flujos `#osmnote`
 

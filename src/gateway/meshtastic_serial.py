@@ -839,8 +839,12 @@ class MeshtasticSerial:
             return
         self.send_dm(node_id, message)
 
-    def send_dm(self, node_id: str, message: str) -> bool:
-        """Send direct message to a node."""
+    def send_dm(self, node_id: str, message: str, want_ack: bool = False) -> bool:
+        """Send direct message to a node.
+
+        ``want_ack`` asks the gateway radio to repeat this DM until the other
+        radio confirms it. Replies to a command the user just sent use it.
+        """
         if not self.interface:
             logger.warning("Interface not connected, cannot send DM")
             return False
@@ -893,7 +897,7 @@ class MeshtasticSerial:
                 return False
 
             # Send message
-            self.interface.sendText(message, destinationId=node_num, wantAck=False)
+            self.interface.sendText(message, destinationId=node_num, wantAck=want_ack)
             logger.info(f"Sent DM to {node_id} (node_num={node_num}): {message[:50]}...")
             return True
         except Exception as e:

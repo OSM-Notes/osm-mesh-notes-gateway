@@ -33,8 +33,9 @@ def serial():
 
 
 @pytest.fixture
-def notifications(serial, db):
-    """Create notification manager."""
+def notifications(serial, db, monkeypatch):
+    """Create notification manager. Replies send immediately unless a test says otherwise."""
+    monkeypatch.setattr("gateway.notifications.REPLY_QUIET_SECONDS", 0)
     return NotificationManager(serial, db)
 
 
@@ -83,6 +84,19 @@ def test_send_reject(notifications, serial):
     call_args = serial.send_dm.call_args[0]
     assert call_args[0] == "node1"
     assert "Test rejection message" in call_args[1]
+
+
+def test_reply_waits_until_the_node_stops_retrying(notifications, serial, monkeypatch):
+    """Identical copies restart the wait and become one DM after the quiet period."""
+    monkeypatch.setattr("gateway.notifications.REPLY_QUIET_SECONDS", 30)
+    notifications.send_command_response("node1", "mismo")
+    notifications.send_command_response("node1", "mismo")
+    notifications.send_command_response("node1", "otro")
+    serial.send_dm.assert_not_called()
+    notifications._flush_replies("node1")
+    messages = [call.args[1] for call in serial.send_dm.call_args_list]
+    assert messages == ["mismo", "otro"]
+    assert all(call.kwargs["want_ack"] is True for call in serial.send_dm.call_args_list)
 
 
 def test_five_osmstatus_always_send(notifications, db, serial, monkeypatch):
