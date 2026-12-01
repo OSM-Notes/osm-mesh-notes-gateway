@@ -209,6 +209,7 @@ def test_slow_default_channel_alerts_once_and_skips_osmnote():
     from types import SimpleNamespace
 
     serial = _serial()
+    serial.primary_channel_is_default = True
     serial._use_position_cache = True
     serial.send_dm = Mock(return_value=True)
     serial.set_message_callback(Mock())
@@ -238,6 +239,54 @@ def test_slow_default_channel_alerts_once_and_skips_osmnote():
     position.position_interval = 4000
     serial._on_receive_text(text_packet(13, "hola otra vez"), None)
     assert serial.send_dm.call_count == 2
+
+    serial.primary_channel_is_default = False
+    serial._channel_alerted.clear()
+    serial._on_receive_text(text_packet(14, "otro texto"), None)
+    assert serial.send_dm.call_count == 2
+
+
+def test_missing_channel_key_is_channel_zero_and_names_osmnotes(tmp_path):
+    """MessageToDict drops channel=0. The real receive path must still store 0."""
+    import time
+    from types import SimpleNamespace
+
+    from gateway.commands import MSG_REJECT_STALE_GPS_DEFAULT_CHANNEL, CommandProcessor
+    from gateway.config import POS_MAX
+    from gateway.database import Database
+    from gateway.meshtastic_serial import _packet_channel
+    from gateway.position_cache import PositionCache
+
+    db = Database(db_path=tmp_path / "channel.db")
+    cache = PositionCache(db=db)
+    serial = MeshtasticSerial(position_cache=cache)
+    serial.running = True
+    serial.primary_channel_is_default = True
+    packet = {
+        "id": 11,
+        "from": 0xAABBCCDD,
+        "decoded": {
+            "portnum": "POSITION_APP",
+            "position": {"latitudeI": 460970000, "longitudeI": -740817000},
+        },
+    }
+    assert "channel" not in packet
+
+    serial._on_receive_all(packet, None)
+
+    stored = cache.get("!aabbccdd")
+    assert stored is not None
+    assert stored.channel == 0
+
+    stored.received_at = time.time() - (POS_MAX + 30)
+    processor = CommandProcessor(db, cache)
+    processor.primary_channel_is_default = True
+    command, response = processor.process_message("!aabbccdd", "#osmnote puente cerrado")
+    assert command == "osmnote_reject"
+    assert response[0] == MSG_REJECT_STALE_GPS_DEFAULT_CHANNEL(locale="es")
+
+    assert _packet_channel({"raw": SimpleNamespace(channel=2)}) == 2
+    assert _packet_channel({"channel": 1, "raw": SimpleNamespace(channel=2)}) == 1
 
 
 def test_probe_thread_stays_off_when_interval_is_zero(monkeypatch):

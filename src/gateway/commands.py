@@ -491,6 +491,9 @@ class CommandProcessor:
         self.position_cache = position_cache
         self.rate_limiter = RateLimiter()
         self.geocoding = GeocodingService()
+        # Set from the gateway radio at connect. A private primary channel is
+        # not described as the public channel.
+        self.primary_channel_is_default = False
 
     def normalize_text(self, text: str) -> str:
         """Normalize text for deduplication."""
@@ -1088,7 +1091,9 @@ class CommandProcessor:
                     recent = self._reject_recent_start(device_uptime, locale)
                     if recent:
                         return recent
-                    on_default_channel = getattr(position, "channel", None) == 0
+                    on_default_channel = self.primary_channel_is_default and (
+                        getattr(position, "channel", None) == 0
+                    )
                     if on_default_channel:
                         reject = MSG_REJECT_STALE_GPS_DEFAULT_CHANNEL(locale=locale)
                     else:

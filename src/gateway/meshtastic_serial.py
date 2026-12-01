@@ -26,7 +26,7 @@ from .config import (
     SERIAL_PROBE_INTERVAL,
     SERIAL_PROBE_TIMEOUT,
 )
-from .mesh_channel import gateway_channel_warning
+from .mesh_channel import gateway_channel_warning, primary_is_default_channel
 
 logger = logging.getLogger(__name__)
 
@@ -56,15 +56,32 @@ def _normalize_node_id(from_node: Any) -> Optional[str]:
     return f"!{s}"
 
 
-def _packet_channel(packet: Dict[str, Any]) -> Optional[int]:
-    """Channel index on the packet, or None when the radio did not say."""
-    raw = packet.get("channel")
-    if isinstance(raw, bool) or raw is None:
+def _channel_index(value: Any) -> Optional[int]:
+    if isinstance(value, bool) or value is None:
         return None
     try:
-        return int(raw)
+        return int(value)
     except (TypeError, ValueError):
         return None
+
+
+def _packet_channel(packet: Dict[str, Any]) -> int:
+    """Channel index.
+
+    ``MessageToDict`` omits protobuf fields whose value is 0, so a packet on
+    channel 0 arrives without the ``channel`` key. ``packet["raw"]`` is the
+    protobuf and still has the field. When neither is present, the index is 0.
+    """
+    if "channel" in packet:
+        parsed = _channel_index(packet.get("channel"))
+        if parsed is not None:
+            return parsed
+    raw_packet = packet.get("raw")
+    if raw_packet is not None and hasattr(raw_packet, "channel"):
+        parsed = _channel_index(getattr(raw_packet, "channel", None))
+        if parsed is not None:
+            return parsed
+    return 0
 
 
 def _link_probe_message():
@@ -133,6 +150,10 @@ class MeshtasticSerial:
         self._channel_alerted: set = set()
         # Spanish sentence for the LAN dashboard when osmnotes is missing. Empty when ok.
         self.gateway_channel_warning = ""
+        # True when this radio's channel 0 is a default channel (public key and
+        # an empty or preset name). Unknown until connect, and false for a
+        # private primary, so those nodes are not told they are on the public channel.
+        self.primary_channel_is_default = False
         # Use provided PositionCache if available, otherwise use simple dict for backward compatibility
         self.position_cache = position_cache
         self._use_position_cache = position_cache is not None
@@ -357,6 +378,7 @@ class MeshtasticSerial:
                 return
             warning = gateway_channel_warning(channels)
             self.gateway_channel_warning = warning
+            self.primary_channel_is_default = primary_is_default_channel(channels)
             if warning:
                 logger.warning(
                     "Gateway radio has no secondary channel %s with the public PSK. "
@@ -898,6 +920,8 @@ class MeshtasticSerial:
             return
         if channel != 0:
             self._channel_alerted.discard(node_id)
+            return
+        if not self.primary_channel_is_default:
             return
         if isinstance(interval, bool) or not isinstance(interval, (int, float)):
             return

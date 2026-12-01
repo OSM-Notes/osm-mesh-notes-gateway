@@ -131,7 +131,11 @@ class Gateway:
         # message reuses the cached coordinates. Refreshing on text would reset
         # age to 0 and bypass POS_MAX / POS_GOOD validation.
 
-        # Process message
+        # Process message. Channel 0 is "the public channel" only when this
+        # radio's own primary channel is a default channel.
+        self.command_processor.primary_channel_is_default = bool(
+            getattr(self.serial, "primary_channel_is_default", False)
+        )
         command_type, response = self.command_processor.process_message(
             node_id=node_id,
             text=text,

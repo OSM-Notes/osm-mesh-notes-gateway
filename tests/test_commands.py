@@ -106,9 +106,14 @@ def test_osmnote_stale_gps(processor, db, position_cache):
 
 
 def test_osmnote_stale_gps_on_the_default_channel_names_osmnotes(processor, position_cache):
-    """A stale fix heard on channel 0 is the firmware interval floor, not just old GPS."""
+    """A stale fix heard on channel 0 is the firmware interval floor, not just old GPS.
+
+    The wording is used only when the gateway radio's own channel 0 is a
+    default channel. A private primary stays on the generic stale-GPS text.
+    """
     from gateway.config import POS_MAX
 
+    processor.primary_channel_is_default = True
     node_id = "test_node"
     position_cache.update(node_id, 1.0, 2.0, channel=0)
     position_cache.positions[node_id].received_at = time.time() - (POS_MAX + 10)
@@ -126,6 +131,14 @@ def test_osmnote_stale_gps_on_the_default_channel_names_osmnotes(processor, posi
     _cmd, other_response = processor.process_message(other, "#osmnote test")
     assert "osmnotes" not in other_response[0]
     assert "muy vieja" in other_response[0]
+
+    processor.primary_channel_is_default = False
+    private = "private_primary"
+    position_cache.update(private, 1.0, 2.0, channel=0)
+    position_cache.positions[private].received_at = time.time() - (POS_MAX + 10)
+    _cmd, private_response = processor.process_message(private, "#osmnote test")
+    assert "osmnotes" not in private_response[0]
+    assert "muy vieja" in private_response[0]
 
 
 def test_osmnote_stale_gps_english(processor, position_cache):
