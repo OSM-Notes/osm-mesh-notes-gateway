@@ -4,7 +4,7 @@ import logging
 import re
 import unicodedata
 from datetime import datetime
-from typing import Optional, Tuple
+from typing import Optional, Tuple, Union
 
 from .config import (
     DEDUP_TIME_BUCKET_SECONDS,
@@ -131,6 +131,89 @@ def MSG_REJECT_STALE_GPS(locale: Optional[str] = None):
     )
 
 
+def MSG_REJECT_STALE_GPS_DEFAULT_CHANNEL(locale: Optional[str] = None):
+    """Stale fix that arrived on the public primary channel.
+
+    On firmware 2.7 that channel cannot keep a 60 s broadcast: the radio
+    raises it to at least an hour, so the note looks like old GPS.
+    """
+    return (
+        _("❌ Reporte recibido, pero la última posición es muy vieja (>2 min).\n", locale)
+        + _(
+            "Llegó por el canal público. Falta el canal secundario osmnotes "
+            "(clave AQ==, la Default pública): actívalo con posición precisa "
+            "y apaga la posición del canal principal. Si no, el radio solo "
+            "envía la posición cada hora.\n",
+            locale,
+        )
+        + _("Espera a que el GPS se actualice y reenvía.\n", locale)
+        + _("⚠️ No envíes datos personales ni emergencias de cualquier tipo.", locale)
+    )
+
+
+def MSG_SLOW_DEFAULT_CHANNEL(locale: Optional[str] = None):
+    """One-time DM when positions on the public channel are slower than POS_MAX."""
+    return _(
+        "Tu posición sale por el canal público y tarda más de 2 min. "
+        "Agrega el canal osmnotes (clave AQ==, la Default pública), "
+        "activa ahí la posición precisa y apágala en el canal principal. "
+        "Escribe #osmhelp.",
+        locale,
+    )
+
+
+def osm_marker_url(lat: float, lon: float) -> str:
+    """OSM link that drops a marker. Five decimals (~1 m) keep the DM short."""
+    lat_s = f"{lat:.5f}"
+    lon_s = f"{lon:.5f}"
+    return "https://www.openstreetmap.org/" f"?mlat={lat_s}&mlon={lon_s}#map=18/{lat_s}/{lon_s}"
+
+
+def format_position_heard_at(received_at: float) -> str:
+    """Local clock time of a position packet, same style as #osmlist."""
+    import pytz
+
+    from .config import TZ
+
+    tz = pytz.timezone(TZ)
+    local = datetime.fromtimestamp(received_at, tz)
+    tz_abbr = local.strftime("%Z") or TZ.split("/")[-1][:3].upper()
+    return local.strftime("%Y-%m-%d %H:%M") + f" ({tz_abbr})"
+
+
+def format_position_age(seconds: float, locale: Optional[str] = None) -> str:
+    """How long ago a fix was heard. Under an hour, leftover seconds stay."""
+    age_s = max(0, int(seconds))
+    if age_s < 60:
+        return _("{n}s", locale).format(n=age_s)
+    if age_s < 3600:
+        minutes, leftover = divmod(age_s, 60)
+        if leftover:
+            return _("{m} min {s}s", locale).format(m=minutes, s=leftover)
+        return _("{n} min", locale).format(n=minutes)
+    if age_s < 86400:
+        return _("{n} h", locale).format(n=age_s // 3600)
+    return _("{n} d", locale).format(n=age_s // 86400)
+
+
+def MSG_STALE_GPS_LAST_FIX(
+    received_at: float,
+    age_seconds: float,
+    lat: float,
+    lon: float,
+    locale: Optional[str] = None,
+) -> str:
+    """Second DM: when and where the last position packet was heard."""
+    return (
+        _("Última posición: {when}, hace {age}\n", locale).format(
+            when=format_position_heard_at(received_at),
+            age=format_position_age(age_seconds, locale),
+        )
+        + f"{lat:.5f}, {lon:.5f}\n"
+        + osm_marker_url(lat, lon)
+    )
+
+
 def MSG_REJECT_POOR_PRECISION(meters: int, locale: Optional[str] = None):
     return _(
         "❌ La precisión del GPS es mala ({meters} m). Espera al aire libre y reenvía.\n",
@@ -199,6 +282,18 @@ def MSG_HELP(locale: Optional[str] = None):
         + _("📱 Configuración recomendada para dispositivos móviles:\n", locale)
         + _(
             "Region: ANZ (Colombia default; not all LATAM — e.g. Brazil BR_902; set LORA_REGION) | Position Broadcast: 60s | Smart Broadcast: 15s/100m | GPS Update: 120s\n",
+            locale,
+        )
+        + _(
+            "Esos 60 s y 15 s solo se conservan si la posición sale por osmnotes. "
+            "En el canal público el radio los sube a 1 hora al reiniciar.\n",
+            locale,
+        )
+        + _(
+            "Canal osmnotes (secundario; no reemplaces el principal): "
+            "Canales → agregar → nombre osmnotes → clave AQ== (Default, pública). "
+            "Activa la posición en osmnotes con ubicación precisa. "
+            "Apaga la posición en el canal principal.\n",
             locale,
         )
         + _("Role: CLIENT (para reenviar mensajes #osmXXX)\n\n", locale)
@@ -297,6 +392,27 @@ def MSG_MORE_HELP(locale: Optional[str] = None):
         + _("• Esto permite que el dispositivo reenvíe mensajes\n", locale)
         + _("• Configuración: Settings → Device → Role → CLIENT\n", locale)
         + _("• Nota: CLIENT_MUTE no reenvía mensajes\n\n", locale)
+        + _("📡 Canal de la posición:\n", locale)
+        + _(
+            "El canal principal sigue siendo el público (LongFast). "
+            "La posición sale por un canal secundario llamado osmnotes.\n",
+            locale,
+        )
+        + _(
+            "En la app: Canales → agregar → nombre osmnotes → clave AQ== "
+            "(la Default pública, no es secreta).\n",
+            locale,
+        )
+        + _(
+            "Activa la posición en osmnotes con ubicación precisa (32 bits) "
+            "y apágala en el canal principal.\n",
+            locale,
+        )
+        + _(
+            "Si no, al reiniciar el radio la posición pasa a 1 hora y el puesto "
+            "rechaza la nota por GPS viejo.\n\n",
+            locale,
+        )
         + _("⚠️ No envíes datos personales ni emergencias de cualquier tipo.", locale)
     )
 
@@ -311,12 +427,8 @@ def MSG_Q_TO_NOTE(queue_id: str, note_id: int, url: str, locale: Optional[str] =
 
 
 def MSG_DAILY_BROADCAST(locale: Optional[str] = None):
-    return (
-        _("ℹ️ Gateway de notas OSM activo.\n", locale)
-        + _("Usa:\n", locale)
-        + "#osmnote <mensaje>\n"
-        + "#osmhelp"
-    )
+    """Short public-channel announcement. Nearby nodes learn the gateway is on."""
+    return _("Puesto de notas OSM activo: escribe #osmhelp", locale)
 
 
 def _fold_accents(text: str) -> str:
@@ -422,7 +534,7 @@ class CommandProcessor:
         timestamp: Optional[float] = None,
         device_uptime: Optional[float] = None,
         position_source: str = "none",
-    ) -> Tuple[str, Optional[str]]:
+    ) -> Tuple[str, Optional[Union[str, Tuple[str, ...]]]]:
         """
         Process incoming message and return command type and response.
 
@@ -445,7 +557,7 @@ class CommandProcessor:
               'osmnote_duplicate', 'osmhelp', 'osmmorehelp', 'osmstatus', 'osmcount', 'osmlist',
               'osmqueue', 'ignore'
             - response_message: Response text for commands, queue_id for osmnote_queued,
-              or None for ignored messages
+              a pair of DM texts for a stale-GPS rejection, or None for ignored messages
 
         Examples:
             >>> processor.process_message("node1", "#osmhelp")
@@ -895,7 +1007,7 @@ class CommandProcessor:
         msg_lat: Optional[float] = None,
         msg_lon: Optional[float] = None,
         position_source: str = "none",
-    ) -> Tuple[str, Optional[str]]:
+    ) -> Tuple[str, Optional[Union[str, Tuple[str, ...]]]]:
         """Handle #osmnote command."""
         import time
 
@@ -976,7 +1088,21 @@ class CommandProcessor:
                     recent = self._reject_recent_start(device_uptime, locale)
                     if recent:
                         return recent
-                    return "osmnote_reject", MSG_REJECT_STALE_GPS(locale=locale)
+                    on_default_channel = getattr(position, "channel", None) == 0
+                    if on_default_channel:
+                        reject = MSG_REJECT_STALE_GPS_DEFAULT_CHANNEL(locale=locale)
+                    else:
+                        reject = MSG_REJECT_STALE_GPS(locale=locale)
+                    if position is not None and pos_age is not None:
+                        where = MSG_STALE_GPS_LAST_FIX(
+                            position.received_at,
+                            pos_age,
+                            position.lat,
+                            position.lon,
+                            locale=locale,
+                        )
+                        return "osmnote_reject", (reject, where)
+                    return "osmnote_reject", reject
 
             from .config import (
                 GPS_PRECISION_CHECK,

@@ -66,6 +66,12 @@ msgstr "❌ Reporte recibido, pero la última posición es muy vieja (>2 min).\n
 msgid "Espera a que el GPS se actualice y reenvía.\n"
 msgstr "Espera a que el GPS se actualice y reenvía.\n"
 
+msgid "Última posición: {when}, hace {age}\n"
+msgstr "Última posición: {when}, hace {age}\n"
+
+msgid "{m} min {s}s"
+msgstr "{m} min {s}s"
+
 msgid "✅ Reporte recibido (ya estaba registrado).\n"
 msgstr "✅ Reporte recibido (ya estaba registrado).\n"
 
@@ -557,4 +563,34 @@ msgstr "Borra también el nodo del puesto en tu T-Echo y luego manda #osmstatus.
 
 msgid "Olvidé este radio en el puesto. Borra el nodo del puesto en tu T-Echo y luego manda #osmstatus."
 msgstr "Olvidé este radio en el puesto. Borra el nodo del puesto en tu T-Echo y luego manda #osmstatus."
+
+msgid "Llegó por el canal público. Falta el canal secundario osmnotes (clave AQ==, la Default pública): actívalo con posición precisa y apaga la posición del canal principal. Si no, el radio solo envía la posición cada hora.\n"
+msgstr "Llegó por el canal público. Falta el canal secundario osmnotes (clave AQ==, la Default pública): actívalo con posición precisa y apaga la posición del canal principal. Si no, el radio solo envía la posición cada hora.\n"
+
+msgid "Tu posición sale por el canal público y tarda más de 2 min. Agrega el canal osmnotes (clave AQ==, la Default pública), activa ahí la posición precisa y apágala en el canal principal. Escribe #osmhelp."
+msgstr "Tu posición sale por el canal público y tarda más de 2 min. Agrega el canal osmnotes (clave AQ==, la Default pública), activa ahí la posición precisa y apágala en el canal principal. Escribe #osmhelp."
+
+msgid "Esos 60 s y 15 s solo se conservan si la posición sale por osmnotes. En el canal público el radio los sube a 1 hora al reiniciar.\n"
+msgstr "Esos 60 s y 15 s solo se conservan si la posición sale por osmnotes. En el canal público el radio los sube a 1 hora al reiniciar.\n"
+
+msgid "Canal osmnotes (secundario; no reemplaces el principal): Canales → agregar → nombre osmnotes → clave AQ== (Default, pública). Activa la posición en osmnotes con ubicación precisa. Apaga la posición en el canal principal.\n"
+msgstr "Canal osmnotes (secundario; no reemplaces el principal): Canales → agregar → nombre osmnotes → clave AQ== (Default, pública). Activa la posición en osmnotes con ubicación precisa. Apaga la posición en el canal principal.\n"
+
+msgid "📡 Canal de la posición:\n"
+msgstr "📡 Canal de la posición:\n"
+
+msgid "El canal principal sigue siendo el público (LongFast). La posición sale por un canal secundario llamado osmnotes.\n"
+msgstr "El canal principal sigue siendo el público (LongFast). La posición sale por un canal secundario llamado osmnotes.\n"
+
+msgid "En la app: Canales → agregar → nombre osmnotes → clave AQ== (la Default pública, no es secreta).\n"
+msgstr "En la app: Canales → agregar → nombre osmnotes → clave AQ== (la Default pública, no es secreta).\n"
+
+msgid "Activa la posición en osmnotes con ubicación precisa (32 bits) y apágala en el canal principal.\n"
+msgstr "Activa la posición en osmnotes con ubicación precisa (32 bits) y apágala en el canal principal.\n"
+
+msgid "Si no, al reiniciar el radio la posición pasa a 1 hora y el puesto rechaza la nota por GPS viejo.\n\n"
+msgstr "Si no, al reiniciar el radio la posición pasa a 1 hora y el puesto rechaza la nota por GPS viejo.\n\n"
+
+msgid "Puesto de notas OSM activo: escribe #osmhelp"
+msgstr "Puesto de notas OSM activo: escribe #osmhelp"
 

@@ -210,11 +210,30 @@ class NotificationManager:
 
     def send_reject(self, node_id: str, message: str):
         """Send rejection message. Always delivered for the note the user just sent."""
-        if config.DRY_RUN:
-            logger.info(f"[DRY_RUN] Would send reject to {node_id}: {message[:50]}...")
-            return
+        self.send_replies(node_id, [message])
 
-        self._schedule_reply(node_id, message)
+    def send_replies(self, node_id: str, messages: List[str]):
+        """Send each text as its own DM.
+
+        A stale-GPS rejection is two DMs: the reason, then when and where the
+        last fix was heard. The gap matches the pause between parts of one
+        long message, so the radio can ack the first before the link goes out.
+        """
+        pending = [message for message in messages if message]
+        if not pending:
+            return
+        if config.DRY_RUN:
+            for message in pending:
+                logger.info(f"[DRY_RUN] Would send reject to {node_id}: {message[:50]}...")
+            return
+        if REPLY_QUIET_SECONDS <= 0:
+            for index, message in enumerate(pending):
+                if index:
+                    time.sleep(3.5)
+                self._transmit_reply(node_id, message)
+            return
+        for message in pending:
+            self._schedule_reply(node_id, message)
 
     def send_command_response(self, node_id: str, message: str, on_sent=None):
         """Send command response, splitting long messages if necessary.

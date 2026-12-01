@@ -205,6 +205,41 @@ def test_sixteen_bit_position_alerts_once_and_rearms():
     assert serial.send_dm.call_count == 2
 
 
+def test_slow_default_channel_alerts_once_and_skips_osmnote():
+    from types import SimpleNamespace
+
+    serial = _serial()
+    serial._use_position_cache = True
+    serial.send_dm = Mock(return_value=True)
+    serial.set_message_callback(Mock())
+    position = SimpleNamespace(lat=1.0, lon=2.0, channel=0, position_interval=3600)
+    serial.position_cache.get.return_value = position
+
+    def text_packet(packet_id, text):
+        return {
+            "id": packet_id,
+            "from": 0xAABBCCDD,
+            "decoded": {"text": text},
+        }
+
+    serial._on_receive_text(text_packet(9, "#osmstatus"), None)
+    serial._on_receive_text(text_packet(10, "#osmstatus"), None)
+    assert serial.send_dm.call_count == 1
+    assert "osmnotes" in serial.send_dm.call_args[0][1]
+
+    serial._on_receive_text(text_packet(11, "#osmnote puente"), None)
+    assert serial.send_dm.call_count == 1
+
+    position.channel = 1
+    serial._on_receive_text(text_packet(12, "hola"), None)
+    assert serial.send_dm.call_count == 1
+
+    position.channel = 0
+    position.position_interval = 4000
+    serial._on_receive_text(text_packet(13, "hola otra vez"), None)
+    assert serial.send_dm.call_count == 2
+
+
 def test_probe_thread_stays_off_when_interval_is_zero(monkeypatch):
     monkeypatch.setattr("gateway.meshtastic_serial.SERIAL_PROBE_INTERVAL", 0)
     serial = _serial()

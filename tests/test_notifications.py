@@ -86,6 +86,18 @@ def test_send_reject(notifications, serial):
     assert "Test rejection message" in call_args[1]
 
 
+def test_send_replies_are_separate_messages(notifications, serial, monkeypatch):
+    """Two rejection texts go out as two DMs, with a gap so the first can be acked."""
+    slept = []
+    monkeypatch.setattr("gateway.notifications.time.sleep", lambda seconds: slept.append(seconds))
+    notifications.send_replies("node1", ["primero", "segundo"])
+
+    messages = [call.args[1] for call in serial.send_dm.call_args_list]
+    assert messages == ["primero", "segundo"]
+    assert slept == [3.5]
+    assert all(call.kwargs["want_ack"] is True for call in serial.send_dm.call_args_list)
+
+
 def test_reply_waits_until_the_node_stops_retrying(notifications, serial, monkeypatch):
     """Identical copies restart the wait and become one DM after the quiet period."""
     monkeypatch.setattr("gateway.notifications.REPLY_QUIET_SECONDS", 30)

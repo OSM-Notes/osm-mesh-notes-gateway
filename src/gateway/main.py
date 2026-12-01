@@ -78,7 +78,11 @@ class Gateway:
         self.command_processor = CommandProcessor(self.db, self.position_cache)
         self.osm_worker = OSMWorker(self.db)
         self.notifications = NotificationManager(self.serial, self.db)
-        self.dashboard = DashboardServer(self.db, self.position_cache)
+        self.dashboard = DashboardServer(
+            self.db,
+            self.position_cache,
+            channel_status=lambda: self.serial.gateway_channel_warning,
+        )
 
         # Set up message callback
         self.serial.set_message_callback(self._handle_message)
@@ -184,7 +188,8 @@ class Gateway:
 
         elif command_type == "osmnote_reject":
             if response:
-                self.notifications.send_reject(node_id, response)
+                messages = response if isinstance(response, tuple) else (response,)
+                self.notifications.send_replies(node_id, list(messages))
 
         elif command_type == "osmnote_duplicate":
             if response:

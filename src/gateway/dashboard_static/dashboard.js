@@ -419,6 +419,21 @@
     });
   }
 
+  function paintGatewayChannel(data) {
+    var box = document.getElementById("gateway-channel");
+    if (!box) {
+      return;
+    }
+    var message = (data.gateway_channel || "").trim();
+    if (!message) {
+      box.hidden = true;
+      box.textContent = "";
+      return;
+    }
+    box.hidden = false;
+    box.textContent = message;
+  }
+
   function paintField(data) {
     var box = document.getElementById("field-usb");
     if (!box) {
@@ -557,6 +572,7 @@
       .then(function (data) {
         lastData = data;
         paintSummary(data);
+        paintGatewayChannel(data);
         paintField(data);
         paintTable(data);
         ensureMap(data.basemap);

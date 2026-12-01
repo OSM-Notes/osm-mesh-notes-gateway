@@ -15,15 +15,18 @@ except ImportError:
     MESHTASTIC_AVAILABLE = False
     pub = None
 
-from .commands import MSG_POSITION_16BIT
+from .commands import MSG_POSITION_16BIT, MSG_SLOW_DEFAULT_CHANNEL
 from .config import (
     DRY_RUN,
+    FIELD_CHANNEL_NAME,
     LORA_REGION,
+    POS_MAX,
     POSITION_BITS_ALERT,
     SERIAL_PORT,
     SERIAL_PROBE_INTERVAL,
     SERIAL_PROBE_TIMEOUT,
 )
+from .mesh_channel import gateway_channel_warning
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +54,17 @@ def _normalize_node_id(from_node: Any) -> Optional[str]:
     elif len(s) < 8:
         s = s.zfill(8)
     return f"!{s}"
+
+
+def _packet_channel(packet: Dict[str, Any]) -> Optional[int]:
+    """Channel index on the packet, or None when the radio did not say."""
+    raw = packet.get("channel")
+    if isinstance(raw, bool) or raw is None:
+        return None
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return None
 
 
 def _link_probe_message():
@@ -115,6 +129,10 @@ class MeshtasticSerial:
         self._probe_thread: Optional[threading.Thread] = None
         # Nodes already told that their position broadcast is 16 bits.
         self._bits_alerted: set = set()
+        # Nodes already told that positions on the public channel are too slow.
+        self._channel_alerted: set = set()
+        # Spanish sentence for the LAN dashboard when osmnotes is missing. Empty when ok.
+        self.gateway_channel_warning = ""
         # Use provided PositionCache if available, otherwise use simple dict for backward compatibility
         self.position_cache = position_cache
         self._use_position_cache = position_cache is not None
@@ -158,6 +176,10 @@ class MeshtasticSerial:
 
             # Check if device is T-Echo and configure GPS broadcast if needed
             self._configure_techo_gps()
+
+            # Do not write the secondary channel here. The operator runs
+            # scripts/configurar_canal_gateway.sh after the dashboard warning.
+            self._check_gateway_channel()
 
             return True
         except Exception as e:
@@ -314,6 +336,39 @@ class MeshtasticSerial:
                 )
         except Exception as e:
             logger.debug(f"Could not detect device type or configure GPS: {e}")
+
+    def _check_gateway_channel(self) -> None:
+        """Warn when the gateway radio cannot decrypt the osmnotes channel.
+
+        Reception of POSITION_APP already accepts any channel the radio could
+        decrypt. This does not add the channel. The operator confirms that
+        with scripts/configurar_canal_gateway.sh.
+        """
+        try:
+            node = self.interface.getNode("^local")
+            if hasattr(node, "waitForConfig"):
+                node.waitForConfig("channels")
+            channels = getattr(node, "channels", None)
+            if not channels:
+                logger.warning(
+                    "Gateway channel list was empty; could not confirm %s",
+                    FIELD_CHANNEL_NAME,
+                )
+                return
+            warning = gateway_channel_warning(channels)
+            self.gateway_channel_warning = warning
+            if warning:
+                logger.warning(
+                    "Gateway radio has no secondary channel %s with the public PSK. "
+                    "Position packets on that channel will not decrypt. "
+                    "The gateway does not write the channel by itself. "
+                    "Run scripts/configurar_canal_gateway.sh",
+                    FIELD_CHANNEL_NAME,
+                )
+        except Exception:
+            logger.warning(
+                "Could not check the gateway %s channel", FIELD_CHANNEL_NAME, exc_info=True
+            )
 
     def is_connected(self) -> bool:
         """Check if interface is connected and working."""
@@ -659,6 +714,8 @@ class MeshtasticSerial:
                 )
                 return
 
+            self._alert_slow_default_channel(node_id, text)
+
             # Call callback with message data
             self.message_callback(
                 {
@@ -790,6 +847,7 @@ class MeshtasticSerial:
                             lon,
                             precision_m=precision_m,
                             precision_bits=precision_bits,
+                            channel=_packet_channel(packet),
                         )
                     else:
                         # Use simple dict cache (backward compatibility)
@@ -804,6 +862,62 @@ class MeshtasticSerial:
 
         except Exception as e:
             logger.error(f"Error processing position message: {e}")
+
+    def _locale_for(self, node_id: str) -> str:
+        locale = "es"
+        db = getattr(self.position_cache, "db", None)
+        getter = getattr(db, "get_user_language", None)
+        if not callable(getter):
+            return locale
+        try:
+            language = getter(node_id)
+        except Exception:
+            return locale
+        if isinstance(language, str) and language:
+            return language
+        return locale
+
+    def _alert_slow_default_channel(self, node_id: str, text: str) -> None:
+        """DM once when this node's positions on channel 0 are slower than POS_MAX.
+
+        A ``#osmnote`` is not given this extra DM: the stale rejection already
+        explains the missing osmnotes channel. A later position on another
+        channel clears the latch.
+        """
+        if not self._use_position_cache:
+            return
+        folded = (text or "").lower()
+        if any(token in folded for token in ("#osmnote", "#osm-note", "#osm_note")):
+            return
+        position = self.position_cache.get(node_id)
+        if position is None:
+            return
+        channel = getattr(position, "channel", None)
+        interval = getattr(position, "position_interval", None)
+        if not isinstance(channel, int):
+            return
+        if channel != 0:
+            self._channel_alerted.discard(node_id)
+            return
+        if isinstance(interval, bool) or not isinstance(interval, (int, float)):
+            return
+        if interval <= POS_MAX:
+            return
+        if node_id in self._channel_alerted:
+            return
+        self._channel_alerted.add(node_id)
+        logger.warning(
+            "Node %s is sending positions on the default channel slower than %ss",
+            node_id,
+            POS_MAX,
+        )
+        message = MSG_SLOW_DEFAULT_CHANNEL(locale=self._locale_for(node_id))
+        if DRY_RUN:
+            logger.info(
+                "[DRY_RUN] Would alert %s about the default-channel position interval", node_id
+            )
+            return
+        self.send_dm(node_id, message)
 
     def _alert_16bit_position(self, node_id: str, precision_bits: Optional[int]) -> None:
         """Warn once when a radio broadcasts 16-bit positions.
@@ -823,17 +937,7 @@ class MeshtasticSerial:
             "Node %s is broadcasting position at 16 bits (~730 m cells)",
             node_id,
         )
-        locale = "es"
-        db = getattr(self.position_cache, "db", None)
-        getter = getattr(db, "get_user_language", None)
-        if callable(getter):
-            try:
-                language = getter(node_id)
-            except Exception:
-                language = None
-            if isinstance(language, str) and language:
-                locale = language
-        message = MSG_POSITION_16BIT(locale=locale)
+        message = MSG_POSITION_16BIT(locale=self._locale_for(node_id))
         if DRY_RUN:
             logger.info("[DRY_RUN] Would alert %s about 16-bit position", node_id)
             return

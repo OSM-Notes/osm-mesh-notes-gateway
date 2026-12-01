@@ -97,6 +97,12 @@ class Position:
     seen_count: int = 1
     precision_m: Optional[float] = None
     precision_bits: Optional[int] = None
+    # Channel index of the packet that carried this fix. Not stored in SQLite:
+    # after a restart it stays unknown until the next live POSITION_APP.
+    # 0 is the primary channel, which the reference deployment leaves as the
+    # public default. ``position_interval`` is the gap since the previous fix.
+    channel: Optional[int] = None
+    position_interval: Optional[float] = None
 
 
 @dataclass
@@ -212,24 +218,33 @@ class PositionCache:
         lon: float,
         precision_m: Optional[float] = None,
         precision_bits: Optional[int] = None,
+        channel: Optional[int] = None,
     ):
         """Update position for a node (both memory and database).
 
         ``precision_m`` None clears any previous figure. A packet that omits
         accuracy must not inherit the last fix's uncertainty. ``precision_bits``
-        follows the same rule.
+        follows the same rule. ``channel`` and the gap since the previous fix
+        stay in memory only. They are not written to SQLite, and a text message
+        must not call this method.
         """
         now = time.time()
+        previous = self.positions.get(node_id)
+        interval = None
+        if previous is not None:
+            interval = now - previous.received_at
 
         # Update in-memory cache
-        if node_id in self.positions:
-            self.positions[node_id].lat = lat
-            self.positions[node_id].lon = lon
-            self.positions[node_id].received_at = now
-            self.positions[node_id].precision_m = precision_m
-            self.positions[node_id].precision_bits = precision_bits
-            self.positions[node_id].seen_count += 1
-            seen_count = self.positions[node_id].seen_count
+        if previous is not None:
+            previous.lat = lat
+            previous.lon = lon
+            previous.received_at = now
+            previous.precision_m = precision_m
+            previous.precision_bits = precision_bits
+            previous.channel = channel
+            previous.position_interval = interval
+            previous.seen_count += 1
+            seen_count = previous.seen_count
         else:
             self.positions[node_id] = Position(
                 lat=lat,
@@ -238,6 +253,8 @@ class PositionCache:
                 seen_count=1,
                 precision_m=precision_m,
                 precision_bits=precision_bits,
+                channel=channel,
+                position_interval=interval,
             )
             seen_count = 1
 

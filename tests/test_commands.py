@@ -94,7 +94,56 @@ def test_osmnote_stale_gps(processor, db, position_cache):
 
     cmd_type, response = processor.process_message(node_id, "#osmnote test")
     assert cmd_type == "osmnote_reject"
-    assert "muy vieja" in response
+    assert isinstance(response, tuple)
+    reject, where = response
+    assert "muy vieja" in reject
+    age_bit = where.split("hace ", 1)[1].split("\n", 1)[0]
+    assert age_bit.startswith("2 min 1") and age_bit.endswith("s")
+    assert "1.00000, 2.00000" in where
+    assert (
+        "https://www.openstreetmap.org/?mlat=1.00000&mlon=2.00000#map=18/1.00000/2.00000" in where
+    )
+
+
+def test_osmnote_stale_gps_on_the_default_channel_names_osmnotes(processor, position_cache):
+    """A stale fix heard on channel 0 is the firmware interval floor, not just old GPS."""
+    from gateway.config import POS_MAX
+
+    node_id = "test_node"
+    position_cache.update(node_id, 1.0, 2.0, channel=0)
+    position_cache.positions[node_id].received_at = time.time() - (POS_MAX + 10)
+
+    cmd_type, response = processor.process_message(node_id, "#osmnote test")
+    assert cmd_type == "osmnote_reject"
+    assert isinstance(response, tuple)
+    assert "osmnotes" in response[0]
+    assert "AQ==" in response[0]
+    assert "muy vieja" in response[0]
+
+    other = "other_node"
+    position_cache.update(other, 1.0, 2.0, channel=1)
+    position_cache.positions[other].received_at = time.time() - (POS_MAX + 10)
+    _cmd, other_response = processor.process_message(other, "#osmnote test")
+    assert "osmnotes" not in other_response[0]
+    assert "muy vieja" in other_response[0]
+
+
+def test_osmnote_stale_gps_english(processor, position_cache):
+    """The follow-up DM uses the node's language."""
+    from gateway.config import POS_MAX
+
+    node_id = "test_node"
+    processor.process_message(node_id, "#osmlang en")
+    position_cache.update(node_id, 4.6, -74.08)
+    position_cache.positions[node_id].received_at = time.time() - (POS_MAX + 10)
+
+    cmd_type, response = processor.process_message(node_id, "#osmnote test")
+    assert cmd_type == "osmnote_reject"
+    assert isinstance(response, tuple)
+    _reject, where = response
+    assert where.startswith("Last position:")
+    assert "ago" in where
+    assert "4.60000, -74.08000" in where
 
 
 def test_osmnote_does_not_refresh_position_age_on_text(processor, db, position_cache):
@@ -115,7 +164,9 @@ def test_osmnote_does_not_refresh_position_age_on_text(processor, db, position_c
         position_source="cache",
     )
     assert cmd_type == "osmnote_reject"
-    assert "muy vieja" in response
+    assert isinstance(response, tuple)
+    assert "muy vieja" in response[0]
+    assert "1.00000, 2.00000" in response[1]
     # Age timestamp must be unchanged
     assert position_cache.positions[node_id].received_at == stale_at
 

@@ -2,7 +2,9 @@
 
 The page lists notes and draws them on a map, together with the in-memory
 position track. It does not create, delete, or retry notes. The one write it
-accepts is confirming the field profile for a second USB radio.
+accepts is confirming the field profile for a second USB radio. A missing
+osmnotes channel on the gateway radio is shown and is added with
+scripts/configurar_canal_gateway.sh, not from this page.
 """
 
 import html
@@ -12,7 +14,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 import requests
 
@@ -92,6 +94,7 @@ def live_state(
     internet_ok: bool,
     basemap: str,
     field_devices=None,
+    gateway_channel: str = "",
 ) -> dict:
     """JSON body for the map and the table. Values are plain data, not HTML."""
     stats = db.get_gateway_status_stats()
@@ -136,6 +139,7 @@ def live_state(
         "notes": notes,
         "trails": trails,
         "field_usb": list(field_devices or []),
+        "gateway_channel": gateway_channel or "",
     }
 
 
@@ -185,6 +189,7 @@ def render_dashboard(db: Database, internet_ok: bool) -> str:
 · Publicadas: {int(stats["sent"])}
 · Fallidas: {int(stats["failed"])}
 · Hoy: {int(stats["created_today"])} creadas / {int(stats["sent_today"])} enviadas</p>
+<p id="gateway-channel" class="bad" hidden></p>
 <div id="field-usb" hidden></div>
 <div class="toolbar">
   <button type="button" id="win-1h" class="on">Rastro: 1 h</button>
@@ -243,6 +248,7 @@ def _make_handler(
     position_cache=None,
     pmtiles_path: Optional[Path] = None,
     field_usb: Optional[FieldUsbService] = None,
+    channel_status: Optional[Callable[[], str]] = None,
 ):
     tiles = Path(pmtiles_path) if pmtiles_path is not None else MAP_PMTILES_PATH
 
@@ -255,6 +261,15 @@ def _make_handler(
                 return
             if path == "/api/live":
                 devices = field_usb.snapshot() if field_usb is not None else []
+                warning = ""
+                if channel_status is not None:
+                    try:
+                        warning = channel_status() or ""
+                    except Exception:
+                        logger.warning(
+                            "dashboard could not read the gateway channel", exc_info=True
+                        )
+                        warning = ""
                 body = json.dumps(
                     live_state(
                         db,
@@ -262,6 +277,7 @@ def _make_handler(
                         cached_osm_reachable(),
                         basemap_kind(tiles),
                         devices,
+                        warning,
                     ),
                     ensure_ascii=False,
                 ).encode("utf-8")
@@ -380,11 +396,16 @@ class DashboardServer:
     """Daemon HTTP server. A port conflict is logged and does not stop the gateway."""
 
     def __init__(
-        self, db: Database, position_cache=None, field_usb: Optional[FieldUsbService] = None
+        self,
+        db: Database,
+        position_cache=None,
+        field_usb: Optional[FieldUsbService] = None,
+        channel_status: Optional[Callable[[], str]] = None,
     ):
         self.db = db
         self.position_cache = position_cache
         self.field_usb = field_usb if field_usb is not None else FieldUsbService()
+        self.channel_status = channel_status
         self.httpd: Optional[ThreadingHTTPServer] = None
         self.thread: Optional[threading.Thread] = None
 
@@ -393,7 +414,12 @@ class DashboardServer:
             logger.info("Dashboard disabled (DASHBOARD_ENABLED=false)")
             return
         try:
-            handler = _make_handler(self.db, self.position_cache, field_usb=self.field_usb)
+            handler = _make_handler(
+                self.db,
+                self.position_cache,
+                field_usb=self.field_usb,
+                channel_status=self.channel_status,
+            )
             self.field_usb.start()
             self.httpd = ThreadingHTTPServer((DASHBOARD_HOST, DASHBOARD_PORT), handler)
         except OSError as exc:

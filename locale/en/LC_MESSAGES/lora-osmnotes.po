@@ -66,6 +66,12 @@ msgstr "❌ Report received, but last position is too old (>2 min).\n"
 msgid "Espera a que el GPS se actualice y reenvía.\n"
 msgstr "Wait for GPS to update and resend.\n"
 
+msgid "Última posición: {when}, hace {age}\n"
+msgstr "Last position: {when}, {age} ago\n"
+
+msgid "{m} min {s}s"
+msgstr "{m} min {s}s"
+
 msgid "✅ Reporte recibido (ya estaba registrado).\n"
 msgstr "✅ Report received (already registered).\n"
 
@@ -557,4 +563,34 @@ msgstr "Also delete the gateway node on your T-Echo, then send #osmstatus.\n\n"
 
 msgid "Olvidé este radio en el puesto. Borra el nodo del puesto en tu T-Echo y luego manda #osmstatus."
 msgstr "Forgot this radio on the gateway. Delete the gateway node on your T-Echo, then send #osmstatus."
+
+msgid "Llegó por el canal público. Falta el canal secundario osmnotes (clave AQ==, la Default pública): actívalo con posición precisa y apaga la posición del canal principal. Si no, el radio solo envía la posición cada hora.\n"
+msgstr "It arrived on the public channel. The secondary osmnotes channel is missing (key AQ==, the public Default): turn precise position on there and turn position off on the primary channel. Otherwise the radio sends position only once an hour.\n"
+
+msgid "Tu posición sale por el canal público y tarda más de 2 min. Agrega el canal osmnotes (clave AQ==, la Default pública), activa ahí la posición precisa y apágala en el canal principal. Escribe #osmhelp."
+msgstr "Your position is going out on the public channel and takes more than 2 min. Add the osmnotes channel (key AQ==, the public Default), turn precise position on there, and turn it off on the primary channel. Send #osmhelp."
+
+msgid "Esos 60 s y 15 s solo se conservan si la posición sale por osmnotes. En el canal público el radio los sube a 1 hora al reiniciar.\n"
+msgstr "Those 60 s and 15 s stick only if position goes out on osmnotes. On the public channel the radio raises them to 1 hour after a reboot.\n"
+
+msgid "Canal osmnotes (secundario; no reemplaces el principal): Canales → agregar → nombre osmnotes → clave AQ== (Default, pública). Activa la posición en osmnotes con ubicación precisa. Apaga la posición en el canal principal.\n"
+msgstr "osmnotes channel (secondary; do not replace the primary): Channels → add → name osmnotes → key AQ== (public Default). Turn position on for osmnotes at precise location. Turn position off on the primary channel.\n"
+
+msgid "📡 Canal de la posición:\n"
+msgstr "📡 Position channel:\n"
+
+msgid "El canal principal sigue siendo el público (LongFast). La posición sale por un canal secundario llamado osmnotes.\n"
+msgstr "The primary channel stays the public one (LongFast). Position goes out on a secondary channel named osmnotes.\n"
+
+msgid "En la app: Canales → agregar → nombre osmnotes → clave AQ== (la Default pública, no es secreta).\n"
+msgstr "In the app: Channels → add → name osmnotes → key AQ== (the public Default; it is not a secret).\n"
+
+msgid "Activa la posición en osmnotes con ubicación precisa (32 bits) y apágala en el canal principal.\n"
+msgstr "Turn position on for osmnotes at precise location (32 bits) and turn it off on the primary channel.\n"
+
+msgid "Si no, al reiniciar el radio la posición pasa a 1 hora y el puesto rechaza la nota por GPS viejo.\n\n"
+msgstr "Otherwise, after a reboot, position goes out once an hour and the gateway rejects the note as stale GPS.\n\n"
+
+msgid "Puesto de notas OSM activo: escribe #osmhelp"
+msgstr "OSM notes post is on: send #osmhelp"
 

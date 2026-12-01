@@ -66,6 +66,7 @@ def test_recent_device_start_with_stale_position(processor, position_cache):
     assert "se prendió hace poco" in response
     assert "un poco más" in response
     assert "muy vieja" not in response
+    assert "openstreetmap.org" not in response
 
 
 def test_old_device_start_works_normal(processor, position_cache):
@@ -162,12 +163,16 @@ def test_uptime_150_uses_generic_gps_reject(processor, position_cache, gps):
         node_id, "#osmnote test message", device_uptime=150
     )
 
+    text = "\n".join(response) if isinstance(response, tuple) else response
     assert cmd_type == "osmnote_reject"
-    assert "se prendió hace poco" not in response
+    assert "se prendió hace poco" not in text
     if gps == "missing":
-        assert "no hay GPS reciente" in response
+        assert "no hay GPS reciente" in text
     else:
-        assert "muy vieja" in response
+        assert isinstance(response, tuple)
+        assert "muy vieja" in text
+        assert "openstreetmap.org" in text
+        assert "4.60970, -74.08170" in text
 
 
 def _prepare_unusable_gps(position_cache, node_id, gps):
