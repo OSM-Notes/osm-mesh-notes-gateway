@@ -216,8 +216,8 @@ class NotificationManager:
         """Send each text as its own DM.
 
         A stale-GPS rejection is two DMs: the reason, then when and where the
-        last fix was heard. The gap matches the pause between parts of one
-        long message, so the radio can ack the first before the link goes out.
+        last fix was heard. The second is scheduled 3.5 s later, the same gap
+        as the parts of one long message, so the receive thread does not sleep.
         """
         pending = [message for message in messages if message]
         if not pending:
@@ -227,10 +227,15 @@ class NotificationManager:
                 logger.info(f"[DRY_RUN] Would send reject to {node_id}: {message[:50]}...")
             return
         if REPLY_QUIET_SECONDS <= 0:
-            for index, message in enumerate(pending):
-                if index:
-                    time.sleep(3.5)
-                self._transmit_reply(node_id, message)
+            # The first DM goes out now. The rest wait on a timer so this
+            # call, which runs on the receive thread, does not sleep.
+            self._transmit_reply(node_id, pending[0])
+            delay = 0.0
+            for message in pending[1:]:
+                delay += 3.5
+                timer = threading.Timer(delay, self._transmit_reply, args=(node_id, message))
+                timer.daemon = True
+                timer.start()
             return
         for message in pending:
             self._schedule_reply(node_id, message)

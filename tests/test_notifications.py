@@ -87,14 +87,31 @@ def test_send_reject(notifications, serial):
 
 
 def test_send_replies_are_separate_messages(notifications, serial, monkeypatch):
-    """Two rejection texts go out as two DMs, with a gap so the first can be acked."""
+    """The second DM is scheduled, so the receive thread does not sleep."""
     slept = []
+    started = []
+
+    class Timer:
+        def __init__(self, interval, function, args=None, kwargs=None):
+            self.interval = interval
+            self.function = function
+            self.args = args or ()
+            self.kwargs = kwargs or {}
+            self.daemon = False
+
+        def start(self):
+            started.append(self)
+
     monkeypatch.setattr("gateway.notifications.time.sleep", lambda seconds: slept.append(seconds))
+    monkeypatch.setattr("gateway.notifications.threading.Timer", Timer)
     notifications.send_replies("node1", ["primero", "segundo"])
 
-    messages = [call.args[1] for call in serial.send_dm.call_args_list]
-    assert messages == ["primero", "segundo"]
-    assert slept == [3.5]
+    assert [call.args[1] for call in serial.send_dm.call_args_list] == ["primero"]
+    assert slept == []
+    assert len(started) == 1
+    assert started[0].interval == 3.5
+    started[0].function(*started[0].args)
+    assert [call.args[1] for call in serial.send_dm.call_args_list] == ["primero", "segundo"]
     assert all(call.kwargs["want_ack"] is True for call in serial.send_dm.call_args_list)
 
 
