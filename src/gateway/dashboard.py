@@ -379,7 +379,9 @@ def _make_handler(
 class DashboardServer:
     """Daemon HTTP server. A port conflict is logged and does not stop the gateway."""
 
-    def __init__(self, db: Database, position_cache=None, field_usb: Optional[FieldUsbService] = None):
+    def __init__(
+        self, db: Database, position_cache=None, field_usb: Optional[FieldUsbService] = None
+    ):
         self.db = db
         self.position_cache = position_cache
         self.field_usb = field_usb if field_usb is not None else FieldUsbService()
