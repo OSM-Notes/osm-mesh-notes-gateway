@@ -44,7 +44,7 @@ Short contract for AI/human maintainers. **Do not duplicate** product rules here
 
 ## Scripts
 
-- Product scripts: install, health, mission report, export, backup, SD image (listed in `docs/README.md`).
+- Product scripts: install, health, mission report, export, backup (listed in `docs/README.md`).
 - Lab/deploy-specific scripts (`sync_to_server.sh` default IP, bluetooth helpers, T-Echo channel checkers) are **not** the gateway contract.
 
 ## Verification

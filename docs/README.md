@@ -7,7 +7,6 @@
 | [ROADMAP.md](ROADMAP.md) | Prioridades Must / Should / Later + checklist de release |
 | [FIELD_CARD.md](FIELD_CARD.md) | Tarjeta imprimible para reporteros (es/en) |
 | [manuals/index.html](manuals/index.html) | **Manuales de uso sin internet** (admin de la Pi, terreno, guion de demo). Abrir el HTML en el navegador; no hace falta red |
-| [SD_IMAGE_RELEASE.md](SD_IMAGE_RELEASE.md) | Cómo generar y subir `.img.xz` a GitHub Releases |
 | [architecture.md](architecture.md) | Componentes, flujos y threading |
 | [message-format.md](message-format.md) | Protocolo Meshtastic (protobuf) y dict interno |
 | [API.md](API.md) | Referencia de API interna Python |
@@ -29,7 +28,6 @@ Scripts de producto (instalación y operación del gateway):
 - [`../scripts/export_notes.sh`](../scripts/export_notes.sh) — export CSV/JSON
 - [`../scripts/backup_db.sh`](../scripts/backup_db.sh) — backup de la DB
 - [`../scripts/install_backup_timer.sh`](../scripts/install_backup_timer.sh) — timer diario
-- [`../scripts/prepare_golden_pi.sh`](../scripts/prepare_golden_pi.sh) / [`../scripts/build_sd_image.sh`](../scripts/build_sd_image.sh) — imagen SD
 
 Scripts de un despliegue concreto (no son el contrato del gateway; IP/host locales):
 - [`../scripts/sync_to_server.sh`](../scripts/sync_to_server.sh) — sync con IP por defecto de lab

@@ -26,9 +26,7 @@ Configure `/var/lib/lora-osmnotes/.env` (`SERIAL_PORT`, `TZ`, `LORA_REGION=ANZ`)
 
 Field nodes (T-Echo): LoRa region **ANZ**, same channel as the gateway, role `CLIENT`.
 
-## Not in this release
-
-- Pre-built `.img.xz` on GitHub Releases. Capture it from a golden Pi and upload it to this release; see `docs/SD_IMAGE_RELEASE.md`. Until then, flash Raspberry Pi OS and run `install_pi.sh`.
+There is no prebuilt microSD image.
 
 ## Full changelog
 

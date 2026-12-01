@@ -11,39 +11,21 @@ Complementa:
 
 ---
 
-## 1. Artefacto “listo para campo”
+## 1. Instalación
 
-**Estado hoy (operador técnico):** instalar Raspberry Pi OS → `git clone` / checkout → `sudo bash scripts/install_pi.sh` → configurar `.env`. Ese flujo **es válido** y es el recomendado si quien despliega sabe Linux.
-
-**Estado deseado (adopción no técnica):** un archivo de disco listo para flashear, sin GitHub en campo.
-
-### ¿Dónde se “montaría” esa imagen? ¿Es un ISO?
-
-No es un ISO de CD. Es una **imagen completa de la microSD** del Raspberry Pi:
-
-| Qué | Detalle |
-|-----|---------|
-| Formato | Archivo `.img` o `.img.xz` (disco entero, no un CD) |
-| Dónde se publica | **GitHub Releases** del proyecto (junto al tag `vX.Y.Z`), con SHA256 |
-| Cómo se usa | En un PC: [Raspberry Pi Imager](https://www.raspberrypi.com/software/) o balenaEtcher → elegir el `.img.xz` → flashear una microSD vacía → insertar en la Pi → encender |
-| Qué trae | Raspberry Pi OS + gateway ya instalado + servicio enabled (y `.env` de ejemplo o first-boot) |
-
-**Scripts del repo** (detalle en [SD_IMAGE_RELEASE.md](SD_IMAGE_RELEASE.md)):
+El despliegue es Raspberry Pi OS y el instalador del tag. No hay imagen de microSD preconstruida.
 
 ```bash
-# En la Pi, tras git clone / checkout del tag:
-sudo bash scripts/prepare_golden_pi.sh --tag v1.0.0 --with-backup-timer
-
-# En un PC Linux, con la microSD insertada:
-sudo bash scripts/build_sd_image.sh --device /dev/sdX --version v1.0.0 --upload
+git clone https://github.com/OSM-Notes/osm-mesh-notes-gateway.git
+cd osm-mesh-notes-gateway
+git checkout v1.0.0
+sudo bash scripts/install_pi.sh
 ```
-
-Hasta tener el `.img.xz` en Releases, el equivalente operativo es: preparar la SD **en casa** con git+install, probarla, y llevar esa SD al terreno.
 
 ### Procedimiento mínimo de preparación (antes de salir)
 
-1. Flashear Raspberry Pi OS en microSD **en casa/oficina** (o flashear la imagen del release cuando exista).
-2. Instalar el gateway (`sudo bash scripts/install_pi.sh`) si partiste de OS limpio.
+1. Flashear Raspberry Pi OS en microSD **en casa/oficina**.
+2. Instalar el gateway (`sudo bash scripts/install_pi.sh`).
 3. Configurar `/var/lib/lora-osmnotes/.env` (`SERIAL_PORT`, `TZ`, `DRY_RUN=false`).
 4. Opcional: `sudo bash scripts/install_backup_timer.sh` (backups diarios).
 5. Probar con Heltec/T-Echo: `#osmstatus` y un `#osmnote` de prueba.
@@ -319,8 +301,7 @@ Para adopción institucional, cada versión estable debe publicar:
 - [ ] Notas de release: qué hace / qué no hace / breaking changes
 - [ ] Commit/tag alineado con `docs/spec.md`
 - [ ] Tests CI en verde
-- [ ] Artefacto instalable: tarball del repo o instrucciones `install_pi.sh` pinneadas a ese tag
-- [ ] (Deseable) imagen SD checksumada
+- [ ] Artefacto instalable: tag y `sudo bash scripts/install_pi.sh`
 - [ ] Limitaciones conocidas (GPS 120 s, canal público por defecto, notas anónimas en OSM)
 
 Checklist completo: sección *Release* en [ROADMAP.md](ROADMAP.md).

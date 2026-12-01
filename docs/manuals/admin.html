@@ -35,34 +35,7 @@
   <p>Los T-Echo de campo no se configuran en la Pi. Cada uno lleva la app Meshtastic, la misma región y el mismo canal. Eso está en el manual de terreno.</p>
 
   <h2>2. Cómo queda lista la microSD</h2>
-  <p>Hay dos caminos. El de la imagen evita instalar a mano. El de Raspberry Pi OS + script es el que funciona hoy, porque el archivo <code>.img.xz</code> todavía no está publicado en GitHub Releases (los scripts para fabricarlo sí están).</p>
-
-  <h3>Camino A — Flashear una imagen ya hecha</h3>
-  <p>Cuando el release traiga <code>*.img.xz</code> y <code>*.sha256</code>:</p>
-  <ol class="steps">
-    <li>En un PC con internet, descarga los dos archivos.</li>
-    <li>Comprueba la suma. En Linux: <code>sha256sum -c nombre.sha256</code>. Tiene que decir <code>OK</code>.</li>
-    <li>Abre Raspberry Pi Imager → <em>Use custom</em> → elige el <code>.img.xz</code> → graba una microSD vacía.</li>
-    <li>Inserta la SD, conecta el Heltec por USB, alimenta la Pi.</li>
-    <li>Al terminar de arrancar, lee <code>/var/lib/lora-osmnotes/IMAGE_INFO.txt</code>. El servicio <code>lora-osmnotes</code> ya queda habilitado: arranca en cada encendido.</li>
-  </ol>
-  <p class="who">Contenido orientativo de IMAGE_INFO.txt</p>
-  <pre class="paper">OSM Mesh Notes Gateway — golden image metadata
-What starts automatically (no SSH needed):
-  - lora-osmnotes.service on every boot (systemd)
-  - daily DB backup timer (if installed)
-  - after power loss: Pi boots → gateway comes back → pending notes retry when online
-
-What YOU still must do once (hardware / site):
-  1. Plug Heltec (or Meshtastic USB) into the Pi
-  2. Give the Pi Internet when you want notes to reach OSM
-  3. If serial is not /dev/ttyACM0, edit SERIAL_PORT
-  4. Set TZ if needed (default America/Bogota)
-  5. Field nodes: same LoRa region (default ANZ)
-  6. From Meshtastic: send #osmstatus</pre>
-
-  <h3>Camino B — Raspberry Pi OS y el instalador</h3>
-  <p>Hazlo en la oficina, con internet, antes de la demo.</p>
+  <p>Graba Raspberry Pi OS e instala el gateway desde el tag. Hazlo en la oficina, con internet, antes de la demo.</p>
   <ol class="steps">
     <li>Graba Raspberry Pi OS con Raspberry Pi Imager. Anota el usuario y la contraseña que pongas ahí, y el Wi‑Fi del lugar de la demo si ya lo conoces.</li>
     <li>Arranca la Pi, clona el repositorio y ejecuta <code>sudo bash scripts/install_pi.sh</code>.</li>
@@ -98,7 +71,7 @@ Meshtastic serial reader started</pre>
   <p>El puerto serie habla el protocolo de Meshtastic. No lo abras con <code>screen</code>: se lo quitas al servicio.</p>
 
   <h3>Chequeo de salud</h3>
-  <p>En una imagen dorada el script está en la Pi. Si instalaste desde git, está en el repositorio.</p>
+  <p>El script está en el repositorio que acabas de clonar.</p>
   <pre class="term">bash /var/lib/lora-osmnotes/scripts/health_check.sh
 # o, desde el clone:
 bash scripts/health_check.sh</pre>

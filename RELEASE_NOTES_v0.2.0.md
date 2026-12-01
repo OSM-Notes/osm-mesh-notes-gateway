@@ -28,7 +28,7 @@ Field nodes (T-Echo): LoRa region **ANZ**, same channel as the gateway.
 
 ## Not in this release
 
-- Pre-built `.img.xz` on GitHub Releases (optional; see `docs/SD_IMAGE_RELEASE.md`)
+- Pre-built `.img.xz` on GitHub Releases. Image-build scripts existed in this tag and were removed afterwards
 
 ## Full changelog
 
