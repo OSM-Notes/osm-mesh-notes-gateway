@@ -177,37 +177,44 @@ def default_list_ports() -> List[str]:
     return found
 
 
-def default_read_usb(port: str) -> Dict[str, str]:
-    """Vendor and product strings from sysfs. Empty when the port has none."""
-    info = {
-        "port": port,
-        "vendor": "",
-        "product_id": "",
-        "product": "",
-        "manufacturer": "",
-    }
-    current = Path("/sys/class/tty") / os.path.basename(port) / "device"
-    for _ in range(6):
-        if not current.exists():
-            break
+def _usb_from_sysfs(start: Path) -> Dict[str, str]:
+    """Read idVendor from a tty device symlink.
+
+    ``/sys/class/tty/<port>/device`` points at the USB interface. The vendor
+    files live on the parent USB device, and ``Path.parent`` does not follow
+    that symlink, so resolve it before walking up.
+    """
+    info = {"vendor": "", "product_id": "", "product": "", "manufacturer": ""}
+    try:
+        current = start.resolve()
+    except OSError:
+        return info
+    for _ in range(8):
         vendor = current / "idVendor"
         if vendor.is_file():
             info["vendor"] = vendor.read_text(encoding="utf-8", errors="replace").strip().lower()
-            product_id = current / "idProduct"
-            product = current / "product"
-            manufacturer = current / "manufacturer"
-            if product_id.is_file():
-                info["product_id"] = (
-                    product_id.read_text(encoding="utf-8", errors="replace").strip().lower()
-                )
-            if product.is_file():
-                info["product"] = product.read_text(encoding="utf-8", errors="replace").strip()
-            if manufacturer.is_file():
-                info["manufacturer"] = manufacturer.read_text(
-                    encoding="utf-8", errors="replace"
-                ).strip()
+            for key, filename in (
+                ("product_id", "idProduct"),
+                ("product", "product"),
+                ("manufacturer", "manufacturer"),
+            ):
+                path = current / filename
+                if path.is_file():
+                    info[key] = path.read_text(encoding="utf-8", errors="replace").strip()
+            if info["product_id"]:
+                info["product_id"] = info["product_id"].lower()
             break
-        current = current.parent
+        parent = current.parent
+        if parent == current:
+            break
+        current = parent
+    return info
+
+
+def default_read_usb(port: str) -> Dict[str, str]:
+    """Vendor and product strings from sysfs. Empty when the port has none."""
+    info = _usb_from_sysfs(Path("/sys/class/tty") / os.path.basename(port) / "device")
+    info["port"] = port
     return info
 
 

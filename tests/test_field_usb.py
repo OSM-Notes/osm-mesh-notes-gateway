@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from gateway.field_usb import (
     FieldUsbService,
+    _usb_from_sysfs,
     describe,
     field_profile_gaps,
     is_bootloader,
@@ -227,3 +228,21 @@ def test_unplug_drops_the_card():
     ports.clear()
     service.poll_once()
     assert service.snapshot() == []
+
+
+def test_usb_identity_follows_the_tty_symlink(tmp_path):
+    device = tmp_path / "1-1.1.2"
+    interface = device / "1-1.1.2:1.0"
+    interface.mkdir(parents=True)
+    (device / "idVendor").write_text("239a\n")
+    (device / "idProduct").write_text("4405\n")
+    (device / "product").write_text("TTGO_eink\n")
+    (device / "manufacturer").write_text("LILYGO\n")
+    link = tmp_path / "class" / "ttyACM0" / "device"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(interface)
+    info = _usb_from_sysfs(link)
+    assert info["vendor"] == "239a"
+    assert info["product_id"] == "4405"
+    assert info["product"] == "TTGO_eink"
+    assert looks_like_radio(info) is True
