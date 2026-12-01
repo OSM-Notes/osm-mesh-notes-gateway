@@ -39,7 +39,7 @@
     <thead><tr><th>En la app</th><th>Valor para el despliegue de referencia (Colombia)</th></tr></thead>
     <tbody>
       <tr><td>Región LoRa</td><td><strong>ANZ</strong>. En Meshtastic, Colombia usa ese preset (915–928 MHz). No uses US ni EU_868 salvo que quien opera el puesto te lo diga por escrito.</td></tr>
-      <tr><td>Canal</td><td>El mismo nombre y el mismo índice que el gateway. En una demo abierta suele ser el canal por defecto, sin clave. Si te dieron una clave, tiene que ser exactamente la misma.</td></tr>
+      <tr><td>Canal</td><td>El canal principal sigue siendo el público (no lo renombres). Agrega el secundario <code>osmnotes</code>: Canales → agregar → nombre osmnotes → clave <code>AQ==</code> (Default, pública). Activa la posición precisa en osmnotes y apágala en el principal. Si no, al reiniciar la posición pasa a 1 hora.</td></tr>
       <tr><td>Rol del dispositivo</td><td><strong>CLIENT</strong>. Así tu radio puede reenviar el reporte de otra persona que no alcanza a ver el puesto. <code>Settings → Device → Role → CLIENT</code>. <code>CLIENT_MUTE</code> no reenvía: ese rol es el del gateway, no el tuyo.</td></tr>
       <tr><td>Posición</td><td>GPS encendido. El puesto recomienda difusión de posición cada 60 s. El primer punto, nada más encender, suele ir desviado: por eso se espera al aire libre.</td></tr>
     </tbody>
@@ -114,7 +114,11 @@ Mantén el T‑Echo encendido al aire libre 30–60 s y reenvía.
   <pre class="radio">❌ Reporte recibido, pero la última posición es muy vieja (&gt;2 min).
 Espera a que el GPS se actualice y reenvía.
 ⚠️ No envíes datos personales ni emergencias de cualquier tipo.</pre>
-  <p>Sal al claro, espera, y vuelve a enviar. Si el radio se acaba de prender, el mensaje pide unos segundos concretos (“Espera 40 segundos más…”) o, pasado el primer minuto, “Espera un poco más a que el GPS se estabilice y reenvía.”</p>
+  <pre class="radio">Última posición: 2026-12-01 07:38 (COT), hace 8 min
+4.60970, -74.08170
+https://www.openstreetmap.org/?mlat=4.60970&amp;mlon=-74.08170#map=18/4.60970/-74.08170</pre>
+  <p>Ese segundo mensaje es la última posición que el puesto sí oyó: la hora del puesto, las coordenadas y un enlace que abre ese punto en OpenStreetMap. La nota no se creó ahí.</p>
+  <p>Sal al claro, espera, y vuelve a enviar. Si el radio se acaba de prender, el mensaje pide unos segundos concretos (“Espera 40 segundos más…”) o, pasado el primer minuto, “Espera un poco más a que el GPS se estabilice y reenvía.” En ese caso no llega el segundo mensaje.</p>
 
   <h3>El texto no sirve</h3>
   <pre class="radio">❌ Falta el texto del reporte.

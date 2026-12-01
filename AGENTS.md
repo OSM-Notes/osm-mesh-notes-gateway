@@ -21,6 +21,7 @@ Short contract for AI/human maintainers. **Do not duplicate** product rules here
 - Default LoRa region: `ANZ` (Colombia and some others). Not “all LATAM”; not US default. Override with `LORA_REGION`.
 - Transport: real Meshtastic protobuf via `meshtastic-python`. Not line-oriented text / 9600 console protocol.
 - Arrival line: in-memory trail only, eight cardinals, pin stays on the reporter. No phone compass, no `ground_track`, no lat/lon offset. A short, slow, fast, or jumped segment leaves the line off and does not reject the note. The line is not part of dedup.
+- Field position goes out on secondary channel `osmnotes` (public PSK `AQ==`, precision 32). Channel 0 stays the public preset so the frequency slot does not change. Empty or preset `FIELD_CHANNEL_NAME` fails startup. The gateway radio is not given that channel automatically.
 
 ## Module map
 

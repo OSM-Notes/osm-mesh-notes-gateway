@@ -34,7 +34,7 @@ Comunicación real vía `meshtastic.serial_interface` + pubsub:
 
 ### 1b. FieldUsb (`field_usb.py`)
 
-Vigila un segundo puerto USB. No abre `SERIAL_PORT`. Si el aparato trae GNSS y el operador confirma en el tablero, escribe el perfil de campo (`CLIENT`, región, posición cada 60 s). Si la lectura se queda colgada, la abandona y sigue escaneando. El detalle está en spec §5.2.
+Vigila un segundo puerto USB. No abre `SERIAL_PORT`. Si el aparato trae GNSS y el operador confirma en el tablero, escribe el perfil de campo (`CLIENT`, región, posición cada 60 s, canal secundario `osmnotes`). Si la lectura se queda colgada, la abandona y sigue escaneando. El radio del puesto solo se revisa: si falta `osmnotes`, el tablero avisa y el canal se agrega con `scripts/configurar_canal_gateway.sh`. El detalle está en spec §5.2.
 
 ### 2. PositionCache (`position_cache.py`)
 

@@ -212,7 +212,7 @@ Este sistema **NO debe usarse** para:
 
 ### 🔒 **Privacidad**
 
-- **Canal público**: Los mensajes viajan por un canal LoRa público, cualquier nodo en el mismo canal puede leerlos
+- **Canal público**: El canal principal sigue siendo público. Cualquier nodo en esa frecuencia puede leer un `#osmnote`. La posición de los reporteros sale por el canal secundario `osmnotes` (clave pública `AQ==`), para que el firmware no alargue el intervalo a una hora
 - **Datos personales**: NO envíes información personal identificable (nombres, números de teléfono, direcciones específicas)
 - **Notas públicas**: Las notas creadas en OSM son públicas y visibles para cualquiera
 - **Advertencias automáticas**: los rechazos y la ayuda siempre incluyen el aviso de privacidad. En los ACK de éxito, cola y duplicado el aviso sale cada 5 notas del nodo, para ahorrar bytes en LoRa.

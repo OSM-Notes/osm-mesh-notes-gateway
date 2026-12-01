@@ -8,9 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- A second Meshtastic USB radio can be identified from the LAN dashboard and, only after confirmation, set as a field reporter (region, `CLIENT`, 60 s position). The gateway radio and the channel are left alone. A probe that sticks is abandoned.
+- Field positions go out on a secondary channel `osmnotes` (public key `AQ==`, precision 32). Channel 0 stays the public preset so the frequency slot does not change. Firmware 2.7 otherwise raises the position intervals to 3600 s / 300 s on the next boot, and `#osmnote` is rejected as stale GPS. The field card writes that channel; a full 8-channel table writes nothing. After the radio reboots, the card checks that 60 s and 15 s stuck.
+- The gateway radio is checked for the same channel on connect. A missing channel is a WARNING and a line on the LAN dashboard. It is not written by the process: `scripts/configurar_canal_gateway.sh` adds it with the CLI.
+- `#osmhelp` explains how to add `osmnotes` from the app. A stale fix heard on the public channel says the channel is missing. A node whose public-channel positions are slower than `POS_MAX` gets one DM. The daily announcement defaults to on: "Puesto de notas OSM activo: escribe #osmhelp".
+- A second Meshtastic USB radio can be identified from the LAN dashboard and, only after confirmation, set as a field reporter (region, `CLIENT`, 60 s position, secondary `osmnotes`). The gateway radio is not written from that card. A probe that sticks is abandoned.
 
 ### Changed
+- A stale-GPS rejection is followed by a second DM with the local time the last position was heard, its coordinates, and an OpenStreetMap link that opens that point.
 - Command replies go out when the command is heard. The 30 s wait did not fix direct messages that failed because the node key was stale.
 
 ### Added

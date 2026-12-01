@@ -32,7 +32,7 @@
       <tr><td>HDMI + teclado, o un portátil en la misma red</td><td>Para leer la consola el día del montaje.</td></tr>
     </tbody>
   </table>
-  <p>Los T-Echo de campo no se configuran en la Pi. Cada uno lleva la app Meshtastic, la misma región y el mismo canal. Eso está en el manual de terreno.</p>
+  <p>Los T-Echo de campo no se configuran en la Pi, salvo el que enchufas en un segundo USB y confirmas en el tablero. Cada uno lleva región ANZ, el canal principal público sin renombrar, y el canal secundario <code>osmnotes</code> (clave <code>AQ==</code>). Eso está en el manual de terreno.</p>
 
   <h2>2. Cómo queda lista la microSD</h2>
   <p>Graba Raspberry Pi OS e instala el gateway desde el tag. Hazlo en la oficina, con internet, antes de la demo.</p>
@@ -168,8 +168,8 @@ Errores en cola: 0</pre>
       </tr>
       <tr>
         <td><code>DAILY_BROADCAST_ENABLED</code></td>
-        <td><code>false</code></td>
-        <td><code>true</code> publica una vez al día en el canal: “Gateway de notas OSM activo” y los comandos <code>#osmnote</code> y <code>#osmhelp</code>. En una demo corta déjalo apagado para no mezclar ese aviso con la explicación.</td>
+        <td><code>true</code></td>
+        <td>Una vez al día, en el canal público: “Puesto de notas OSM activo: escribe #osmhelp”. En el despliegue de referencia queda encendido. <code>false</code> lo apaga. En una demo corta puedes apagarlo para no mezclar ese aviso con la explicación.</td>
       </tr>
       <tr>
         <td><code>LOG_LEVEL</code></td>
@@ -194,7 +194,7 @@ Errores en cola: 0</pre>
     </tbody>
   </table>
   <div class="warn">
-    <strong>Canal.</strong> El programa no elige el nombre del canal ni una clave. Eso se configura en la app Meshtastic del Heltec y de cada T-Echo, y tiene que ser idéntico (nombre, índice y región). El despliegue de referencia usa el canal público, sin clave: cualquiera en ese canal puede leer el texto del reporte. Para una operación cerrada, el procedimiento está en <code>docs/ADOPTION.md</code>, sección 8. Anota canal y clave en papel en el puesto, no en un chat público.
+    <strong>Canal.</strong> El canal 0 sigue siendo el público (nombre vacío o LongFast, clave <code>AQ==</code>). No lo renombres: cambiaría la frecuencia. La posición sale por el canal secundario <code>osmnotes</code>, con la misma clave pública y precisión 32. El proceso no lo escribe en el Heltec. Si el tablero dice que falta, corre <code>sudo bash scripts/configurar_canal_gateway.sh</code>. Un T-Echo se deja igual desde la ficha del segundo USB o desde la app. Para una operación con clave propia, el procedimiento está en <code>docs/ADOPTION.md</code>, sección 8. Anota el canal en papel en el puesto. <code>AQ==</code> no es secreta.
   </div>
 
   <h2>5. Mapa del puesto: bajar OpenStreetMap, procesarlo y copiarlo a la Pi</h2>

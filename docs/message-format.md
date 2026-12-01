@@ -36,7 +36,7 @@ Origen de lat/lon al llegar un texto:
 Suscripción: `meshtastic.receive.position`.
 
 Coordenadas Meshtastic enteras (`latitudeI` / `longitudeI`) ÷ 1e7 → float.  
-Esto es lo único que debe llamar a `PositionCache.update()`.
+Esto es lo único que debe llamar a `PositionCache.update()`. El índice de canal del paquete se guarda solo en memoria (`channel`): 0 es el canal público. No se escribe en SQLite.
 
 ## Salida
 

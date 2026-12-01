@@ -28,6 +28,7 @@ Scripts de producto (instalación y operación del gateway):
 - [`../scripts/export_notes.sh`](../scripts/export_notes.sh) — export CSV/JSON
 - [`../scripts/backup_db.sh`](../scripts/backup_db.sh) — backup de la DB
 - [`../scripts/install_backup_timer.sh`](../scripts/install_backup_timer.sh) — timer diario
+- [`../scripts/configurar_canal_gateway.sh`](../scripts/configurar_canal_gateway.sh) — canal secundario `osmnotes` en el radio del puesto (no lo escribe el proceso)
 
 Scripts de un despliegue concreto (no son el contrato del gateway; IP/host locales):
 - [`../scripts/sync_to_server.sh`](../scripts/sync_to_server.sh) — sync con IP por defecto de lab

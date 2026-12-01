@@ -44,7 +44,7 @@ Los hashes de la columna Commit son de este repositorio. Un ítem Hecho cita el 
 | Más idiomas (`.po` + FIELD_CARD) | Operaciones fuera de es/en | Hecho (andamiaje) | `a848af0` (es/en); alta automática en `618a6e1` | Siguen solo `es` y `en`. Un `.po` nuevo basta para que `#osmlang` lo acepte. El test de catálogos está en `tests/test_i18n.py`. No se inventó un tercer idioma |
 | Watchdog HW documentado | Despliegues solares largos | Hecho (documento) | `618a6e1` | ADOPTION, guía de terreno y `systemd/watchdog-drop-in.conf`. No se activa en `install_pi.sh`. No cubre un USB mudo |
 | Recuperar radio USB muda | El puesto vuelve a oír sin SSH | Hecho | | Sonda local cada 60 s (`SERIAL_PROBE_INTERVAL`). Si no hay respuesta, el proceso sale. `ExecStopPost` resetea el USB de `SERIAL_PORT` y `Restart=always` arranca de nuevo. El silencio de la malla no cuenta. spec §5.1 |
-| Configurar un segundo USB como reportero | No dejar el T-Echo a mano en la app | Hecho | | Ficha en el tablero. Identifica modelo y GNSS, pregunta, y escribe región, `CLIENT` y posición 60 s. No toca el radio del gateway ni el canal. Una lectura colgada se abandona. spec §5.2 |
+| Configurar un segundo USB como reportero | No dejar el T-Echo a mano en la app | Hecho | | Ficha en el tablero. Identifica modelo y GNSS, pregunta, y escribe región, `CLIENT`, posición 60 s y el canal secundario `osmnotes` (precisión 32; canal 0 en 0). No toca el nombre ni los demás canales. Si el firmware revierte los intervalos, la ficha lo dice. El radio del puesto no se escribe desde la ficha: `scripts/configurar_canal_gateway.sh`. spec §5.2 |
 
 ---
 
@@ -76,7 +76,7 @@ Copiar a la descripción del release de GitHub:
 - [ ] CI verde
 - [ ] install_pi.sh probado en Pi limpia (o nota de versión mínima de OS)
 - [ ] FIELD_CARD y ADOPTION sin contradicciones
-- [ ] Limitaciones conocidas listadas (GPS 120s, canal, anonimato OSM)
+- [ ] Limitaciones conocidas listadas (GPS 120s, canal 0 público + osmnotes, anonimato OSM)
 
 ## Test plan
 - [ ] #osmstatus / #osmnote online

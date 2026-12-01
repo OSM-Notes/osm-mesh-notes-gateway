@@ -274,10 +274,14 @@ Reinicia el servicio. El token no se escribe en el log. Si OSM responde 401, la 
 
 ## 8. Canal y seguridad por contexto
 
-### Despliegue de referencia (MVP)
+### Despliegue de referencia (todas las operaciones)
 
 - Región: **ANZ** (Colombia y varios países LATAM según tabla Meshtastic; no confundir con US). Override: `LORA_REGION` en `.env`.
-- Canal público sin PSK: máxima interoperabilidad, **cero confidencialidad**
+- **Canal 0 público** (nombre vacío o `LongFast`, clave `AQ==`). No se renombra: de ese nombre sale la frecuencia, y con otra frecuencia se pierden los repetidores públicos. Un `#osmnote` puede llegar por aquí. **Cero confidencialidad.**
+- **Canal secundario `osmnotes`**, misma clave pública `AQ==` (no es secreta), precisión de posición 32. La posición de los T-Echo sale por aquí. El canal 0 queda con precisión 0. Si la posición saliera por el canal por defecto, el firmware 2.7 sube el intervalo a 1 hora al reiniciar y el puesto rechaza la nota por GPS viejo (spec §7).
+- El radio del puesto necesita `osmnotes` para descifrar esas posiciones. Si falta, el tablero avisa. Se agrega con `sudo bash scripts/configurar_canal_gateway.sh`. El proceso no lo escribe solo.
+- Anuncio diario encendido (`DAILY_BROADCAST_ENABLED=true`): por el canal público, «Puesto de notas OSM activo: escribe #osmhelp».
+- El nodo del puesto se llama `osm-notes-bot`. Aparece en la lista de nodos de cualquiera en la misma región y frecuencia.
 
 ### Operación sensible (recomendado valorar)
 
@@ -302,7 +306,7 @@ Para adopción institucional, cada versión estable debe publicar:
 - [ ] Commit/tag alineado con `docs/spec.md`
 - [ ] Tests CI en verde
 - [ ] Artefacto instalable: tag y `sudo bash scripts/install_pi.sh`
-- [ ] Limitaciones conocidas (GPS 120 s, canal público por defecto, notas anónimas en OSM)
+- [ ] Limitaciones conocidas (GPS 120 s, canal 0 público más `osmnotes` para la posición, notas anónimas en OSM)
 
 Checklist completo: sección *Release* en [ROADMAP.md](ROADMAP.md).
 

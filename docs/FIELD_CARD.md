@@ -9,7 +9,7 @@
 ### Crear un reporte
 
 1. Enciende el T-Echo **al aire libre**. 30–60 segundos bastan para un primer fix; espera **1–2 minutos** si puedes, porque el primer punto suele ir desviado.
-2. App Meshtastic: región LoRa = **ANZ** (Colombia), mismo canal que el gateway.
+2. App Meshtastic: región LoRa = **ANZ** (Colombia). El canal principal sigue siendo el público (no lo renombres). Agrega el canal secundario **osmnotes**: Canales → agregar → nombre `osmnotes` → clave `AQ==` (sale como Default; es pública, no es secreta). Activa la posición en osmnotes con ubicación precisa y apágala en el canal principal. Si no, al reiniciar el radio la posición pasa a 1 hora y el puesto rechaza la nota.
 3. Envía:
 
 ```
@@ -38,7 +38,7 @@ Si una nota quedó fallida: `#osmretry` o `#osmretry Q-0001`.
 |-----------|------------------|
 | Hay Internet | Nota creada en OSM + enlace |
 | Sin Internet | Quedó en cola `Q-XXXX` (se envía después) |
-| Sin GPS / GPS viejo (&gt;2 min) | Rechazo: espera y reenvía |
+| Sin GPS / GPS viejo (&gt;2 min) | Rechazo: espera y reenvía. Si la posición vieja llegó por el canal público, el mensaje dice que falta osmnotes. Un segundo mensaje trae hora, coordenadas y enlace OSM |
 | Mismo texto reenviado al instante | “Ya estaba registrado” |
 
 ### Otros comandos
@@ -68,7 +68,7 @@ Las notas en OpenStreetMap son **públicas**. El canal de radio puede ser escuch
 ### Send a report
 
 1. Power on the T-Echo **outdoors**. 30–60 seconds is enough for a first fix; wait **1–2 minutes** when you can, because the first point is often off.
-2. Meshtastic app: LoRa region **ANZ** (Colombia default), same channel as the gateway.
+2. Meshtastic app: LoRa region **ANZ** (Colombia default). Leave the primary channel public (do not rename it). Add the secondary channel **osmnotes**: Channels → add → name `osmnotes` → key `AQ==` (shown as Default; it is public, not a secret). Turn precise position on for osmnotes and turn position off on the primary channel. Otherwise a reboot raises position to once an hour and the gateway rejects the note.
 3. Send:
 
 ```

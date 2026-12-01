@@ -14,7 +14,8 @@ Esta guía describe los elementos necesarios y pasos para desplegar el gateway e
   - El gateway debe estar instalado y configurado en la SD
 - [ ] **Fuente de alimentación** para Raspberry Pi (5V, mínimo 2.5A) — preferible vía power bank (ver abajo)
 - [ ] **Dispositivo Meshtastic** (Heltec V3 u otro compatible) con región LoRa **ANZ** (Colombia; ver spec)
-- [ ] **T-Echo / nodos de campo** configurados con la **misma región ANZ** y el mismo canal que el gateway
+- [ ] **T-Echo / nodos de campo** en región **ANZ**, canal 0 público (sin renombrarlo) y canal secundario **osmnotes** (clave `AQ==`, posición precisa). Tras reiniciar, el intervalo sigue en 60 s y el mínimo inteligente en 15 s (si ves 3600 y 300, la posición sigue en el canal por defecto)
+- [ ] **Radio del puesto** con el mismo canal osmnotes (`sudo bash scripts/configurar_canal_gateway.sh` si el tablero avisa que falta). `DAILY_BROADCAST_ENABLED=true`. Nombre del nodo: `osm-notes-bot`
 - [ ] **Cable USB** para conectar Meshtastic al Raspberry Pi
 - [ ] **Antena LoRa** para el dispositivo Meshtastic
 

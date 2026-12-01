@@ -75,9 +75,13 @@ Prioridades:
   - También listados con ANZ en esa tabla: p. ej. Argentina, Chile, Australia, Nueva Zelanda. **No todo LATAM**: Brasil usa `BR_902`; México y otros pueden diferir — consultar la tabla oficial.
   - Constante / env: `LORA_REGION=ANZ` en `config.py` / `.env`. El gateway intenta aplicar esta región al radio USB al conectar. Los **T-Echo** deben configurarse igual en la app (`LoRa → Region → ANZ`).
   - Otras partes del mundo: cambiar `LORA_REGION` y la app de cada nodo (p. ej. `US`, `EU_868`).
-- **Canal**: **público** (sin PSK) en el despliegue de referencia del MVP.
+- **Canal 0**: **público** (nombre vacío o `LongFast`, clave `AQ==`) en el despliegue de referencia. No se renombra: el slot de frecuencia sale del nombre del canal principal. Con otro nombre se pierde el alcance de los repetidores públicos. Un `#osmnote` puede seguir llegando por ese canal.
+- **Canal secundario `osmnotes`**: clave pública `AQ==` (`FIELD_CHANNEL_PSK=default`; no es secreta) y `position_precision` 32 (`FIELD_CHANNEL_POSITION_PRECISION`). La posición de los nodos de campo sale por aquí. El canal 0 queda con precisión 0, así el firmware no lo toma como canal de posición.
+- **Nombre**: `FIELD_CHANNEL_NAME` (por defecto `osmnotes`). Vacío o igual a un preset de módem (`LongFast` y el resto) aborta el arranque: con la clave pública eso vuelve a ser canal por defecto.
 
-Cualquier nodo en el mismo canal **y la misma región** puede leer/escribir. El gateway solo actúa ante comandos.
+Cualquier nodo en la misma región y en esos canales puede leer y escribir. El gateway solo actúa ante comandos. El nombre del nodo del puesto (`osm-notes-bot`, §15) aparece en la lista de nodos de quien esté en la misma región y frecuencia: es la otra forma de descubrir el gateway, además del anuncio diario (§14).
+
+La ayuda por DM explica los pasos en la app (Canales → agregar → `osmnotes` → clave `AQ==` → posición precisa en ese canal y apagada en el principal). No incluye un enlace `?add=true`. Ese modo existe en las apps recientes, pero en Android 2.7.12 (febrero 2026, [Meshtastic-Android #4606](https://github.com/meshtastic/Meshtastic-Android/issues/4606)) un QR de agregar reemplazaba el canal 0. Sin una prueba nueva en las tiendas de Android e iOS, el enlace no se manda.
 
 ### 5.1 Enlace USB con el radio del puesto
 
@@ -104,7 +108,7 @@ Al aparecer un USB de radio, el tablero dice qué es y si sirve como reportero:
 | GNSS (T-Echo, T-Beam, Wireless Tracker, T1000-E) y el perfil ya coincide | Listo. Sin botón |
 | GNSS y falta algún valor del perfil | Pregunta. El botón escribe solo si se confirma |
 
-Perfil de campo, y nada más (no canal, no nombre, no claves):
+Perfil de campo. No cambia el nombre del nodo, las claves privadas ni los demás canales. El canal 0 conserva su nombre:
 
 | Campo | Valor |
 |-------|--------|
@@ -113,8 +117,17 @@ Perfil de campo, y nada más (no canal, no nombre, no claves):
 | `position_broadcast_secs` | `FIELD_POSITION_BROADCAST_SECS` (60) |
 | Difusión inteligente | activa, `FIELD_SMART_MIN_INTERVAL_SECS` (15) / `FIELD_SMART_MIN_DISTANCE_M` (100) |
 | `gps_update_interval` | `FIELD_GPS_UPDATE_SECS` (120) |
+| Canal secundario | `FIELD_CHANNEL_NAME` (`osmnotes`), clave pública `AQ==`, en el primer índice libre que no sea el 0 |
+| `position_precision` de ese canal | `FIELD_CHANNEL_POSITION_PRECISION` (32) |
+| `position_precision` del canal 0 | 0 |
+
+Huecos que vuelven a mostrar el botón: `channel` (no está `osmnotes` o la clave no es la pública), `channel_position` (está, pero la precisión no es 32), `primary_position` (el canal 0 no tiene precisión 0).
+
+Si los 8 índices están ocupados, no se escribe nada y la ficha lo dice. La escritura del canal y la de región, rol y posición van en la misma transacción de ajustes cuando el radio la ofrece. Al terminar, el firmware reinicia. La ficha vuelve a leer. Si `position_broadcast_secs` no sigue en 60 o el mínimo inteligente no sigue en 15, muestra «el firmware revirtió los intervalos: revisa el canal».
 
 «Tiene GPS» es el modelo, no un fix. Un error de escritura se puede reintentar desde la misma ficha. Un nodo que solo se oye por la malla no se configura.
+
+El radio del puesto (Heltec, `CLIENT_MUTE`, `SERIAL_PORT`) necesita el mismo `osmnotes` para descifrar las posiciones. Al conectar, si falta, hay un WARNING en el log y un aviso en el tablero. El proceso no lo escribe. El operador corre `scripts/configurar_canal_gateway.sh` (para el servicio, usa la CLI, no renombra el canal 0 ni el nodo).
 
 ---
 
@@ -147,12 +160,21 @@ El GPS y el texto no viajan necesariamente juntos. El gateway mantiene `last_pos
 
 Decisión cerrada: `POS_MAX = 120` (no 60). Motivo: broadcast mínimo de posición Meshtastic ≈ 60 s + latencia mesh.
 
+Ese mínimo de 60 s solo se conserva si la posición no sale por un canal por defecto. En el firmware 2.7.26 probado el 1-dic-2026 en un T-Echo (`2.7.26.54e0d8d`), al arrancar `NodeDB` sube los intervalos cuando el primer canal con `position_precision` distinto de 0 es un canal por defecto (`positionUsesDefaultChannel`):
+
+- `position_broadcast_secs` pasa a un mínimo de 3600 s (12 h si el rol es ROUTER);
+- `broadcast_smart_minimum_interval_secs` pasa a un mínimo de 300 s.
+
+`Channels::isDefaultChannel` solo es verdadero si la clave es la pública `AQ==` y el nombre es el del preset (vacío o `LongFast` en el preset de referencia). Un canal llamado `osmnotes` con esa misma clave pública no es canal por defecto, y 60 s y 15 s sobreviven al reinicio. El canal 0 se deja como el preset para no mover el slot de frecuencia.
+
+Código de esa versión: [`NodeDB.cpp`](https://github.com/meshtastic/firmware/blob/54e0d8d/src/mesh/NodeDB.cpp) (`positionUsesDefaultChannel`) y [`Channels.cpp`](https://github.com/meshtastic/firmware/blob/54e0d8d/src/mesh/Channels.cpp) (`isDefaultChannel`).
+
 ### 7.2 Reglas
 
 | Condición | Resultado |
 |-----------|-----------|
 | Sin posición en cache ni `node_info` usable | Rechazar (sin GPS) |
-| Edad > `POS_MAX` | Rechazar (GPS viejo) |
+| Edad > `POS_MAX` | Rechazar (GPS viejo). Primer DM: >2 min. Si esa posición llegó por el canal 0 (el público), el mismo DM dice que falta `osmnotes`, no solo que el GPS está viejo. Segundo DM: hora local de esa posición, edad, coordenadas y enlace OSM |
 | `POS_GOOD` < edad ≤ `POS_MAX` | Aceptar + prefijo `[posición aproximada]` |
 | edad ≤ `POS_GOOD` | Aceptar normal |
 | Precisión conocida peor que `GPS_PRECISION_MAX_METERS` (100 m) | Rechazar. Si el paquete no trae `precision_bits` ni HDOP/PDOP, se acepta igual que antes |
@@ -264,7 +286,7 @@ Los textos exactos viven en `commands.py` + gettext (`locale/`). Decisiones de p
 
 - Aviso de privacidad: *«No envíes datos personales ni emergencias de cualquier tipo.»*
 - En ACKs de éxito/cola/duplicado, el aviso se muestra cada 5 notas del nodo (`total % 5 == 0`), no en todos los mensajes, para ahorrar bytes LoRa.
-- GPS viejo: mensaje indica **>2 min** (alineado con `POS_MAX=120`).
+- GPS viejo: el primer DM indica **>2 min** (alineado con `POS_MAX=120`). El segundo DM dice cuándo se oyó esa posición (reloj de `TZ`, igual que `#osmlist`), hace cuánto (con los segundos sobrantes si no llega a una hora), las coordenadas a 5 decimales y un enlace `https://www.openstreetmap.org/?mlat=…&mlon=…#map=18/…` que abre el punto. No hay geocodificación: el rechazo sale sin red. Entre los dos DM hay 3,5 s, la misma pausa que entre partes de un mensaje largo. El rechazo de arranque reciente no lleva este segundo DM.
 - ACK de éxito puede incluir línea `📍 Ubicación: …` vía Nominatim si hay red.
 - Notas OSM incluyen atribución del proyecto al final del texto. Si hay `approach_text`, el POST lo inserta antes de esa atribución. Si la nota tiene `reporter_alias`, el POST añade una línea `Equipo: …` después. El alias se valida otra vez al enviar; un valor que no cumple el formato no se escribe.
 - Mensajes largos se parten en varias DMs (`notifications.split_long_message`). Las partes salen de una en una, con 3,5 s entre ellas, y cada una lleva `[n/N]`.
@@ -338,9 +360,9 @@ Timezone por defecto: `America/Bogota` (`TZ`).
 
 ---
 
-## 14. Broadcast diario (opcional)
+## 14. Broadcast diario
 
-`DAILY_BROADCAST_ENABLED=true`: como máximo un broadcast por día calendario (persistido), no en el primer ciclo del worker tras reinicio.
+`DAILY_BROADCAST_ENABLED` sale encendido en el despliegue de referencia (`true` si la variable no está). Como máximo un broadcast por día calendario (persistido), no en el primer ciclo del worker tras reinicio. El texto, por el canal público, es corto: «Puesto de notas OSM activo: escribe #osmhelp». Así un nodo cercano se entera de que el puesto existe. `false` lo apaga.
 
 ---
 
@@ -349,7 +371,7 @@ Timezone por defecto: `America/Bogota` (`TZ`).
 - Canal público: no hay confidencialidad
 - Automatismos solo con hashtags
 - Comandos informativos y ACKs solo por DM
-- Nombre de nodo gateway recomendado: `osm-notes-bot`
+- Nombre de nodo gateway recomendado: `osm-notes-bot`. Quien esté en la misma región y en la misma frecuencia lo ve en la lista de nodos de la app, aunque todavía no tenga el canal `osmnotes`. Es la otra forma de descubrir el puesto, junto con el anuncio diario (§14)
 - No almacenar PII deliberadamente; las notas OSM son públicas. El alias de `#osmuser` es la excepción voluntaria: quien lo fija recibe un aviso de que saldrá en la nota. No es el usuario de la cuenta OAuth.
 - El tablero HTML (`DASHBOARD_ENABLED`, puerto `DASHBOARD_PORT` 8080) es solo lectura en la LAN. No crea ni reintenta notas. No exponer ese puerto a Internet. Muestra la lista, las notas en el mapa y el rastro en memoria. Si existe el archivo `MAP_PMTILES_PATH` (por defecto `DATA_DIR/maps/area.pmtiles`, esquema OpenMapTiles), lo sirve con rangos HTTP. Si no existe, el navegador puede usar OpenFreeMap cuando tiene red. El procedimiento para generar ese archivo está en `docs/manuals/admin.html`.
 
@@ -364,7 +386,7 @@ Timezone por defecto: `America/Bogota` (`TZ`).
 5. Restaurar Internet → DM `Q-XXXX → Nota #YYYY` (si no hubo ACK inmediato previo)
 6. `#osmlist` → pending y sent
 7. Reenviar el mismo texto inmediatamente → ACK duplicado
-8. Esperar >2 min sin POSITION y enviar nota → rechazo GPS viejo
+8. Esperar >2 min sin POSITION y enviar nota → rechazo GPS viejo y un segundo DM con hora, coordenadas y enlace OSM
 
 ---
 
@@ -410,3 +432,7 @@ Cambios relevantes respecto al MVP inicial:
 | `REPORTER_ALIAS_MAX_LEN` | 16 |
 | `SERIAL_PROBE_INTERVAL` | 60 (0 la apaga) |
 | `SERIAL_PROBE_TIMEOUT` | 10 |
+| `FIELD_CHANNEL_NAME` | `osmnotes` |
+| `FIELD_CHANNEL_PSK` | `default` (`AQ==`, pública) |
+| `FIELD_CHANNEL_POSITION_PRECISION` | 32 |
+| `DAILY_BROADCAST_ENABLED` | `true` en el despliegue de referencia |
