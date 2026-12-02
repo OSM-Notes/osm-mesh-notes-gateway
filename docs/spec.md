@@ -248,7 +248,7 @@ Si es duplicado: no crear nota; sí enviar ACK de duplicado.
 
 ## 9. Comandos
 
-Todas las respuestas de comandos van por **DM**.
+Todas las respuestas de comandos van por **DM**. En la app, el mensaje enviado al canal puede quedar en «reintento»: un envío a todos no trae acuse de entrega. Cancelarlo no retira la nota. Quien está en terreno sabe que el puesto lo oyó cuando llega el DM («Reporte recibido»).
 
 | Comando | Comportamiento |
 |---------|----------------|
@@ -383,7 +383,9 @@ Timezone por defecto: `America/Bogota` (`TZ`).
 
 ---
 
-## 16. Prueba de aceptación en campo
+## 16. Prueba de aceptación
+
+### 16.1 Lista corta en campo
 
 1. T-Echo al aire libre 30–60 s
 2. `#osmstatus` → DM con Internet OK/NO
@@ -393,6 +395,36 @@ Timezone por defecto: `America/Bogota` (`TZ`).
 6. `#osmlist` → pending y sent
 7. Reenviar el mismo texto inmediatamente → ACK duplicado
 8. Esperar >2 min sin POSITION y enviar nota → rechazo GPS viejo y un segundo DM con hora, coordenadas y enlace OSM
+
+### 16.2 Banco con radios reales
+
+`scripts/prueba_integracion.py` corre en el portátil, con el T-Echo por USB. La Raspberry Pi sigue con el servicio y el Heltec en `SERIAL_PORT`. El T-Echo no se enchufa al segundo USB de la Pi: ese puerto lo vigila el servicio. La app Meshtastic no puede estar conectada al T-Echo a la vez (Bluetooth y este puerto se pisan). No entra en la CI.
+
+La Pi tiene que tener `OSM_API_URL` en `https://master.apis.dev.openstreetmap.org/api/0.6/notes.json`, `DRY_RUN=false`, y sudo sin contraseña para iptables, ip6tables, sqlite3, tee y systemctl. Cada nota lleva un id de corrida. El script se niega a crear notas si el API es el de producción.
+
+```bash
+python3 scripts/prueba_integracion.py preflight --port /dev/ttyACM0 --pi pi@192.168.1.20
+python3 scripts/prueba_integracion.py malla --port /dev/ttyACM0 --pi pi@192.168.1.20
+python3 scripts/prueba_integracion.py perfil --port /dev/ttyACM0 --pi pi@192.168.1.20
+python3 scripts/prueba_integracion.py reintento --port /dev/ttyACM0 --pi pi@192.168.1.20
+```
+
+También valen `MESH_BENCH_PORT`, `MESH_BENCH_PI`, `MESH_BENCH_DASHBOARD` y `MESH_BENCH_GATEWAY` (id `!aabbccdd` o el nombre largo; si no se pasa, busca `osm-notes-bot`).
+
+Cada comando revisa el entorno antes de escribir en un radio o de mandar un `#osm`. Si SSH, sudo, el API de desarrollo, el tablero, la base o el T-Echo fallan, se detiene ahí. `malla` también comprueba iptables y que la Pi resuelva los hosts del corte. `reintento` comprueba python3, curl y que el puerto 8765 esté libre. `perfil` exige un fix GNSS, deja el perfil de campo y vuelve a pasar el preflight del radio antes de quitar `osmnotes`.
+
+| Comando | Qué hace |
+|---------|----------|
+| `preflight` | Región, `CLIENT`, `osmnotes` con `AQ==` y precisión 32, canal 0 en 0, intervalos 60 s / 15 s, rastro reciente en el tablero, Internet, API de desarrollo |
+| `malla` | Comandos `#osm…` (sin `#osmforget`), notas en el servidor de desarrollo, atajo `derrumbe`, duplicado, cuerda del rastro bajo 30 m, corte de salida y vuelta de la cola |
+| `perfil` | Quita `osmnotes` (la posición pasa al canal principal), comprueba 3600 s / 300 s, el rechazo por GPS viejo y el DM de intervalo; luego precisión 16 con los 60 s / 15 s intactos y el rechazo de `#osmnote`. Al final restaura el perfil de campo |
+| `reintento` | Un HTTP local que responde 400, la fila `failed` con `(intento 3/3)`, `#osmretry`, y el envío ya de vuelta en el servidor de desarrollo |
+
+El corte de `malla` es una cadena iptables `OSM_BENCH_CUT` (y la de IPv6) hacia `www.openstreetmap.org` y el API de desarrollo. Se quita al terminar, también si el script se interrumpe. Un corte de red deja la nota en `pending`: no agota los tres intentos. Por eso `reintento` usa el HTTP 400, no el corte.
+
+En la ventana el rumbo de llegada no sale. El mapa puede pintar un segmento corto por el ruido del GNSS; la corrida exige que esa cuerda quede por debajo de `TRAVEL_MIN_METERS` (30 m). Un recorrido a pie, con la frase de llegada, es aparte.
+
+`#osmforget` no entra: borra la clave del nodo en el radio del puesto.
 
 ---
 

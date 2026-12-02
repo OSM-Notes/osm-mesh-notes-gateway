@@ -34,3 +34,4 @@ Scripts de un despliegue concreto (no son el contrato del gateway; IP/host local
 - [`../scripts/sync_to_server.sh`](../scripts/sync_to_server.sh) — sync con IP por defecto de lab
 - [`../scripts/configurar_bluetooth.md`](../scripts/configurar_bluetooth.md) / `habilitar_bluetooth.sh` / `deshabilitar_bluetooth.sh`
 - [`../scripts/verificar_techo_config.py`](../scripts/verificar_techo_config.py), `verificar_canal.sh`, `verificar_mesh.sh` y guías asociadas
+- [`../scripts/prueba_integracion.py`](../scripts/prueba_integracion.py) — banco con T-Echo USB y la Pi (OSM de desarrollo). No entra en la CI. spec §16.2

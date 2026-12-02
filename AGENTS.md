@@ -36,6 +36,7 @@ Short contract for AI/human maintainers. **Do not duplicate** product rules here
 | `main.py` | Orchestration, immediate send, worker loop, NTP correction |
 | `field_usb.py` | Second USB radio: identify, GNSS check, optional field profile |
 | `dashboard.py` | LAN HTML snapshot of the queue, plus the field-radio prompt |
+| `mesh_bench.py` | Decisions for the hardware bench script. The running gateway does not import it |
 
 ## Do not expand without updating spec + ROADMAP
 
@@ -46,7 +47,7 @@ Short contract for AI/human maintainers. **Do not duplicate** product rules here
 ## Scripts
 
 - Product scripts: install, health, mission report, export, backup (listed in `docs/README.md`).
-- Lab/deploy-specific scripts (`sync_to_server.sh` default IP, bluetooth helpers, T-Echo channel checkers) are **not** the gateway contract.
+- Lab/deploy-specific scripts (`sync_to_server.sh` default IP, bluetooth helpers, T-Echo channel checkers, `scripts/prueba_integracion.py`) are **not** the gateway contract. The bench procedure is spec §16.2.
 
 ## Verification
 

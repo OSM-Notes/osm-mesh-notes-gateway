@@ -371,6 +371,76 @@ def apply_field_profile_to_node(node) -> None:
             node.commitSettingsTransaction()
 
 
+def _enabled_field_slot(node) -> Tuple[int, object]:
+    """Enabled ``osmnotes`` slot, or an error before anything is written."""
+    for index, channel in _pairs(list(getattr(node, "channels", None) or [])):
+        if index == 0:
+            continue
+        if _name(channel) != FIELD_CHANNEL_NAME or _role(channel) == ROLE_DISABLED:
+            continue
+        return index, channel
+    raise FieldChannelError(f"No hay un canal {FIELD_CHANNEL_NAME} activo que se pueda cambiar.")
+
+
+def _primary_channel(node) -> object:
+    for _index, channel in _pairs(list(getattr(node, "channels", None) or [])):
+        if _index == 0:
+            return channel
+    raise FieldChannelError("no hay canal principal. No se escribió nada.")
+
+
+def _commit_channels(node, indexes: Sequence[int]) -> None:
+    """Write those slots inside one settings transaction when the radio offers it."""
+    transactional = callable(getattr(node, "beginSettingsTransaction", None)) and callable(
+        getattr(node, "commitSettingsTransaction", None)
+    )
+    if transactional:
+        node.beginSettingsTransaction()
+    try:
+        for slot in indexes:
+            node.writeChannel(slot)
+    except Exception:
+        logger.warning("channel write failed before commit", exc_info=True)
+        raise
+    else:
+        if transactional:
+            node.commitSettingsTransaction()
+
+
+def remove_field_channel(node) -> None:
+    """Disable ``osmnotes`` and leave position on the primary channel.
+
+    A disabled slot that still has a non-zero precision can remain the
+    firmware's position channel. This sets that slot's precision to 0 and the
+    primary precision to 32 (full precision, so this is not also the 16-bit
+    case). Channel 0 keeps its name and PSK. Intervals are not written: after
+    the reboot the firmware applies the 3600 s / 300 s floor itself, because
+    the position channel is then a default channel.
+
+    The bench calls this. The running gateway does not.
+    """
+    index, channel = _enabled_field_slot(node)
+    primary = _primary_channel(node)
+    channel.role = ROLE_DISABLED
+    _module(channel).position_precision = 0
+    _module(primary).position_precision = 32
+    _commit_channels(node, [index, 0])
+
+
+def set_field_channel_precision(node, bits: int) -> None:
+    """Set ``osmnotes`` position precision and commit that slot only.
+
+    Region, role, intervals, and the other channels stay as they are. The
+    bench uses 16 to reproduce the coarse-cell rejection. The running
+    gateway does not call this.
+    """
+    if isinstance(bits, bool) or not isinstance(bits, int) or not 0 <= bits <= 32:
+        raise FieldChannelError(f"precisión de canal inválida: {bits!r}")
+    index, channel = _enabled_field_slot(node)
+    _module(channel).position_precision = bits
+    _commit_channels(node, [index])
+
+
 def snapshot_channels(channels: Sequence) -> List[Dict[str, object]]:
     """Name, role, psk, and precision for tests that assert other slots stay put."""
     rows = []

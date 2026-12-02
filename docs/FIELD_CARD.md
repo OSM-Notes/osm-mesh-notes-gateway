@@ -34,6 +34,8 @@ Si una nota quedó fallida: `#osmretry` o `#osmretry Q-0001`.
 
 ### Qué vas a recibir (mensaje directo)
 
+Abre el chat directo del nodo del gateway. Ahí llega «Reporte recibido»: eso significa que el puesto oyó el comando. La app puede marcar tu mensaje con «reintento». Es la espera de un acuse del canal, y el canal no lo devuelve. Cancelarlo no borra el reporte.
+
 | Situación | Idea del mensaje |
 |-----------|------------------|
 | Hay Internet | Nota creada en OSM + enlace |
@@ -77,7 +79,7 @@ Las notas en OpenStreetMap son **públicas**. El canal de radio puede ser escuch
 
 **Tip:** Quick Chat → add `#osmnote` → turn off “Instantly send”.
 
-The pin is where you are standing.
+The pin is where you are standing. Open the gateway node's direct chat. «Report received» means the gateway heard the command. The app may mark your own message «retry»: that is the app waiting for a channel receipt, and a channel send does not return one. Cancelling it leaves the report as it is.
 
 - Within about **10 steps**: describe it and send.
 - Farther: walk closer, then send.

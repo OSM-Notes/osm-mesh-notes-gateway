@@ -8,12 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Hardware bench `scripts/prueba_integracion.py` (`preflight`, `malla`, `perfil`, `reintento`) against a T-Echo on USB and the gateway Pi, using the OSM development server. It is not part of CI. Every command checks SSH, sudo, the development API, the dashboard, SQLite, and the T-Echo before it writes a radio or sends a command. See spec §16.2.
 - Field positions go out on a secondary channel `osmnotes` (public key `AQ==`, precision 32). Channel 0 stays the public preset so the frequency slot does not change. Firmware 2.7 otherwise raises the position intervals to 3600 s / 300 s on the next boot, and `#osmnote` is rejected as stale GPS. The field card writes that channel; a full 8-channel table writes nothing. After the radio reboots, the card checks that 60 s and 15 s stuck.
 - The gateway radio is checked for the same channel on connect. A missing channel is a WARNING and a line on the LAN dashboard. It is not written by the process: `scripts/configurar_canal_gateway.sh` adds it with the CLI.
 - `#osmhelp` explains how to add `osmnotes` from the app. A stale fix heard on the public channel says the channel is missing. A node whose public-channel positions are slower than `POS_MAX` gets one DM. The daily announcement defaults to on: "Puesto de notas OSM activo: escribe #osmhelp".
 - A second Meshtastic USB radio can be identified from the LAN dashboard and, only after confirmation, set as a field reporter (region, `CLIENT`, 60 s position, secondary `osmnotes`). The gateway radio is not written from that card. A probe that sticks is abandoned.
 
 ### Changed
+- The field manual and the pocket card say that an app "retry" on the outgoing channel message is not the gateway's receipt. The receipt is the direct message.
 - `OSM_API_URL` selects the Notes API. The default stays the live API. The note link follows that server, so practice notes can go to `master.apis.dev.openstreetmap.org`.
 - The dashboard map and the arrival line use only fixes heard on the gateway radio's `osmnotes` channel. A public-channel fix stays in the cache so a note can still be rejected as stale.
 - A position packet with no `channel` key is channel 0, because `MessageToDict` drops zeros. The public-channel wording is used only when the gateway radio's own channel 0 is a default channel. The field card waits until the radio has rebooted before trusting 60 s and 15 s. The second stale-GPS DM is scheduled instead of slept on the receive thread. Modem preset names match firmware 2.7.26, including `LongTurbo` and `LongMod`.

@@ -81,6 +81,7 @@ Copiar a la descripción del release de GitHub:
 ## Test plan
 - [ ] #osmstatus / #osmnote online
 - [ ] #osmnote offline → cola → envío al restaurar red
+- [ ] Banco con radios (spec §16.2): `preflight` y `malla` en T-Echo + Pi con OSM de desarrollo
 - [ ] Duplicado inmediato → ACK duplicate
 - [ ] GPS stale (>120s) → rechazo
 - [ ] DRY_RUN=true en taller (documentado)

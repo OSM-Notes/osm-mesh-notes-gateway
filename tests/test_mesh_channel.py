@@ -11,10 +11,13 @@ import pytest
 from gateway.config import _MODEM_PRESET_NAMES, reject_default_field_channel_name
 from gateway.mesh_channel import (
     CHANNELS_FULL,
+    FieldChannelError,
     apply_field_profile_to_node,
     channel_status,
     field_channel_index,
     primary_is_default_channel,
+    remove_field_channel,
+    set_field_channel_precision,
     snapshot_channels,
 )
 
@@ -228,3 +231,63 @@ def test_primary_is_default_only_for_the_public_preset():
     )
     assert result.returncode != 0
     assert "FIELD_CHANNEL_NAME" in result.stderr
+
+
+def test_remove_field_channel_parks_position_on_the_primary():
+    """A disabled slot with precision left at 32 can still be the position channel."""
+    other = _channel(2, 2, name="ops", psk=b"\x09", precision=0)
+    node = _node(
+        [
+            _channel(0, 1, name="LongFast", precision=0),
+            _channel(1, 2, name="osmnotes", precision=32),
+            other,
+        ]
+    )
+    before = snapshot_channels(node.channels)
+    remove_field_channel(node)
+    assert node.channels[1].role == 0
+    assert node.channels[1].settings.module_settings.position_precision == 0
+    assert node.channels[0].settings.name == "LongFast"
+    assert node.channels[0].settings.module_settings.position_precision == 32
+    assert ("config", "lora") not in node.writes
+    assert node.writes[0] == "begin"
+    assert ("channel", 1) in node.writes
+    assert ("channel", 0) in node.writes
+    assert node.writes[-1] == "commit"
+    after = snapshot_channels(node.channels)
+    assert after[2] == before[2]
+
+
+def test_set_field_channel_precision_writes_only_that_slot():
+    node = _node(
+        [
+            _channel(0, 1, name="LongFast", precision=0),
+            _channel(1, 2, name="osmnotes", precision=32),
+        ]
+    )
+    set_field_channel_precision(node, 16)
+    assert node.channels[1].settings.module_settings.position_precision == 16
+    assert node.channels[1].role == 2
+    assert node.channels[0].settings.module_settings.position_precision == 0
+    assert node.writes == ["begin", ("channel", 1), "commit"]
+
+
+def test_channel_mutations_refuse_a_missing_field_slot():
+    node = _node([_channel(0, 1, name="LongFast", precision=0)])
+    with pytest.raises(FieldChannelError):
+        remove_field_channel(node)
+    with pytest.raises(FieldChannelError):
+        set_field_channel_precision(node, 16)
+    assert node.writes == []
+
+
+def test_set_field_channel_precision_rejects_a_bad_value():
+    node = _node(
+        [
+            _channel(0, 1, name="LongFast"),
+            _channel(1, 2, name="osmnotes", precision=32),
+        ]
+    )
+    with pytest.raises(FieldChannelError):
+        set_field_channel_precision(node, True)
+    assert node.writes == []
