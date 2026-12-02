@@ -186,6 +186,24 @@ def channel_status(channels) -> Dict[str, object]:
     }
 
 
+def field_channel_index(channels) -> Optional[int]:
+    """Index of the enabled osmnotes slot with the configured key, or None.
+
+    The packet's channel index is the slot on this radio. A field node may
+    keep osmnotes on a different index; the gateway still hears it on its own.
+    """
+    for index, channel in _pairs(channels):
+        if index == 0:
+            continue
+        if _name(channel) != FIELD_CHANNEL_NAME or _role(channel) == ROLE_DISABLED:
+            continue
+        settings = getattr(channel, "settings", None)
+        if not psk_matches_configured(getattr(settings, "psk", b"")):
+            return None
+        return index
+    return None
+
+
 def psk_is_public(value) -> bool:
     """True for the well-known public key (``AQ==`` / one byte ``0x01``)."""
     return _as_bytes(value) in (PUBLIC_PSK_SHORT, PUBLIC_PSK_LONG)

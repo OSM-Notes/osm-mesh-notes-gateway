@@ -26,7 +26,11 @@ from .config import (
     SERIAL_PROBE_INTERVAL,
     SERIAL_PROBE_TIMEOUT,
 )
-from .mesh_channel import gateway_channel_warning, primary_is_default_channel
+from .mesh_channel import (
+    field_channel_index,
+    gateway_channel_warning,
+    primary_is_default_channel,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -154,6 +158,9 @@ class MeshtasticSerial:
         # an empty or preset name). Unknown until connect, and false for a
         # private primary, so those nodes are not told they are on the public channel.
         self.primary_channel_is_default = False
+        # Slot where this radio keeps osmnotes. The map only draws fixes heard
+        # on that slot. None until connect, or when the channel is missing.
+        self.osmnotes_channel_index: Optional[int] = None
         # Use provided PositionCache if available, otherwise use simple dict for backward compatibility
         self.position_cache = position_cache
         self._use_position_cache = position_cache is not None
@@ -379,6 +386,7 @@ class MeshtasticSerial:
             warning = gateway_channel_warning(channels)
             self.gateway_channel_warning = warning
             self.primary_channel_is_default = primary_is_default_channel(channels)
+            self.osmnotes_channel_index = field_channel_index(channels)
             if warning:
                 logger.warning(
                     "Gateway radio has no secondary channel %s with the public PSK. "
@@ -863,13 +871,18 @@ class MeshtasticSerial:
                 with self._lock:
                     if self._use_position_cache:
                         # Use PositionCache API
+                        channel = _packet_channel(packet)
                         self.position_cache.update(
                             node_id,
                             lat,
                             lon,
                             precision_m=precision_m,
                             precision_bits=precision_bits,
-                            channel=_packet_channel(packet),
+                            channel=channel,
+                            record_trail=(
+                                self.osmnotes_channel_index is not None
+                                and channel == self.osmnotes_channel_index
+                            ),
                         )
                     else:
                         # Use simple dict cache (backward compatibility)

@@ -289,6 +289,40 @@ def test_missing_channel_key_is_channel_zero_and_names_osmnotes(tmp_path):
     assert _packet_channel({"channel": 1, "raw": SimpleNamespace(channel=2)}) == 1
 
 
+def test_only_the_osmnotes_slot_is_drawn_on_the_map(tmp_path):
+    """A LongFast fix is cached. The trail, which the map draws, skips it."""
+    from gateway.database import Database
+    from gateway.position_cache import PositionCache
+
+    cache = PositionCache(db=Database(db_path=tmp_path / "map.db"))
+    serial = MeshtasticSerial(position_cache=cache)
+    serial.running = True
+    serial.osmnotes_channel_index = 1
+
+    def packet(packet_id, channel=None):
+        body = {
+            "id": packet_id,
+            "from": 0xAABBCCDD,
+            "decoded": {
+                "portnum": "POSITION_APP",
+                "position": {"latitudeI": 460970000, "longitudeI": -740817000},
+            },
+        }
+        if channel is not None:
+            body["channel"] = channel
+        return body
+
+    serial._on_receive_position(packet(1), None)
+    assert cache.get("!aabbccdd").channel == 0
+    assert cache.trail_snapshot() == []
+
+    serial._on_receive_position(packet(2, channel=1), None)
+    trail = cache.trail_snapshot()
+    assert len(trail) == 1
+    assert trail[0]["node_id"] == "!aabbccdd"
+    assert len(trail[0]["points"]) == 1
+
+
 def test_probe_thread_stays_off_when_interval_is_zero(monkeypatch):
     monkeypatch.setattr("gateway.meshtastic_serial.SERIAL_PROBE_INTERVAL", 0)
     serial = _serial()

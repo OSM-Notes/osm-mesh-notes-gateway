@@ -13,6 +13,7 @@ from gateway.mesh_channel import (
     CHANNELS_FULL,
     apply_field_profile_to_node,
     channel_status,
+    field_channel_index,
     primary_is_default_channel,
     snapshot_channels,
 )
@@ -186,6 +187,16 @@ def test_startup_rejects_an_empty_or_preset_channel_name():
         assert name in script
     assert "verylongslow" not in script
     assert "longmoderate" not in script
+
+
+def test_field_channel_index_is_the_enabled_osmnotes_slot():
+    channels = [
+        _channel(0, 1, name="LongFast"),
+        _channel(1, 2, name="osmnotes", psk=b"\x01"),
+    ]
+    assert field_channel_index(channels) == 1
+    channels[1].settings.psk = b"\x09"
+    assert field_channel_index(channels) is None
 
 
 def test_primary_is_default_only_for_the_public_preset():

@@ -219,6 +219,7 @@ class PositionCache:
         precision_m: Optional[float] = None,
         precision_bits: Optional[int] = None,
         channel: Optional[int] = None,
+        record_trail: bool = True,
     ):
         """Update position for a node (both memory and database).
 
@@ -227,6 +228,10 @@ class PositionCache:
         follows the same rule. ``channel`` and the gap since the previous fix
         stay in memory only. They are not written to SQLite, and a text message
         must not call this method.
+
+        ``record_trail`` is false for a fix that did not arrive on the
+        gateway's osmnotes channel. The cache still keeps it, so a note can
+        be rejected as stale. The map and the arrival line do not draw it.
         """
         now = time.time()
         previous = self.positions.get(node_id)
@@ -258,7 +263,8 @@ class PositionCache:
             )
             seen_count = 1
 
-        self._append_trail(node_id, lat, lon, now, precision_m)
+        if record_trail:
+            self._append_trail(node_id, lat, lon, now, precision_m)
 
         # Persist to database
         try:

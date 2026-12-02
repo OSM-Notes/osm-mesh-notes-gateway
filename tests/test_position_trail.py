@@ -28,6 +28,20 @@ def test_trail_marks_a_jump_and_does_not_add_rows(tmp_path):
     assert cache.get("node-1").lat == 4.65
 
 
+def test_a_fix_kept_off_the_trail_still_updates_the_cache(tmp_path):
+    """LongFast stays in the cache for a stale-GPS rejection and off the map."""
+    cache = PositionCache(db=Database(db_path=tmp_path / "test.db"))
+    cache.update("node-1", 4.6, -74.0, channel=0, record_trail=False)
+    cache.update("node-1", 4.61, -74.01, channel=1, record_trail=True)
+
+    assert cache.get("node-1").channel == 1
+    trail = cache.trail_snapshot()
+    assert len(trail) == 1
+    assert trail[0]["node_id"] == "node-1"
+    assert len(trail[0]["points"]) == 1
+    assert trail[0]["points"][0]["lat"] == 4.61
+
+
 def test_trail_is_dropped_on_a_new_process(tmp_path):
     db_path = tmp_path / "test.db"
     first = PositionCache(db=Database(db_path=db_path))

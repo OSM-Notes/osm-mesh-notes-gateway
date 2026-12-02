@@ -209,6 +209,8 @@ Si `device_uptime` < `DEVICE_UPTIME_RECENT` (120 s) y no hay GPS usable (no hay 
 
 El pin no se mueve. No se usa la brújula del teléfono ni el `ground_track` del GPS. La distancia a ojo no se exige: si falta, la nota se publica igual.
 
+El rastro solo guarda posiciones oídas en el canal `osmnotes` del radio del puesto (el índice que ese radio le dio, no el del T-Echo). Una posición de LongFast sigue en la caché para aceptar o rechazar la nota, y no entra al rastro.
+
 Al crear la nota se mira el rastro en memoria de ese nodo. Hay rumbo solo si el último punto cae a menos de `TRAVEL_CLUSTER_METERS` (15 m) del pin y el tramo hasta el punto anterior que ya está a `TRAVEL_MIN_METERS` (30 m) cumple todo esto:
 
 - La cuerda no pasa de `TRAVEL_MAX_METERS` (200 m). Más lejos es el paseo entero, no la llegada.
@@ -334,7 +336,7 @@ PRAGMAs: `WAL`, `synchronous=FULL`.
 
 ### 11.2 Otras tablas
 
-- `position_cache`: última posición GPS por nodo. El rastro de las últimas `POSITION_TRAIL_SECONDS` (6 h) vive solo en memoria del proceso, para el mapa y para el rumbo de llegada (§7.7). No se escribe en la SD y se pierde al reiniciar. Un desplazamiento de al menos `POSITION_JUMP_MIN_METERS` (500 m) en como máximo `POSITION_JUMP_MAX_SECONDS` (120 s) se marca como salto en ese rastro. No rechaza la nota. Un reinicio borra el rastro: las notas nuevas no llevan rumbo hasta que vuelvan a llegar posiciones.
+- `position_cache`: última posición GPS por nodo, de cualquier canal que el puesto haya descifrado. El rastro de las últimas `POSITION_TRAIL_SECONDS` (6 h) vive solo en memoria del proceso, para el mapa y para el rumbo de llegada (§7.7), y solo con posiciones del canal `osmnotes`. No se escribe en la SD y se pierde al reiniciar. Un desplazamiento de al menos `POSITION_JUMP_MIN_METERS` (500 m) en como máximo `POSITION_JUMP_MAX_SECONDS` (120 s) se marca como salto en ese rastro. No rechaza la nota. Un reinicio borra el rastro: las notas nuevas no llevan rumbo hasta que vuelvan a llegar posiciones.
 - `user_preferences`: idioma y alias opcional por `node_id`
 - `system_state`: broadcast diario, reloj de pared de arranque (`startup_timestamp`)
 
@@ -377,7 +379,7 @@ Timezone por defecto: `America/Bogota` (`TZ`).
 - Comandos informativos y ACKs solo por DM
 - Nombre de nodo gateway recomendado: `osm-notes-bot`. Quien esté en la misma región y en la misma frecuencia lo ve en la lista de nodos de la app, aunque todavía no tenga el canal `osmnotes`. Es la otra forma de descubrir el puesto, junto con el anuncio diario (§14)
 - No almacenar PII deliberadamente; las notas OSM son públicas. El alias de `#osmuser` es la excepción voluntaria: quien lo fija recibe un aviso de que saldrá en la nota. No es el usuario de la cuenta OAuth.
-- El tablero HTML (`DASHBOARD_ENABLED`, puerto `DASHBOARD_PORT` 8080) es solo lectura en la LAN. No crea ni reintenta notas. No exponer ese puerto a Internet. Muestra la lista, las notas en el mapa y el rastro en memoria. Si existe el archivo `MAP_PMTILES_PATH` (por defecto `DATA_DIR/maps/area.pmtiles`, esquema OpenMapTiles), lo sirve con rangos HTTP. Si no existe, el navegador puede usar OpenFreeMap cuando tiene red. El procedimiento para generar ese archivo está en `docs/manuals/admin.html`.
+- El tablero HTML (`DASHBOARD_ENABLED`, puerto `DASHBOARD_PORT` 8080) es solo lectura en la LAN. No crea ni reintenta notas. No exponer ese puerto a Internet. Muestra la lista, las notas en el mapa y el rastro en memoria de quienes transmiten la posición por `osmnotes`. Un nodo que solo se oye por LongFast no aparece en el mapa. Si existe el archivo `MAP_PMTILES_PATH` (por defecto `DATA_DIR/maps/area.pmtiles`, esquema OpenMapTiles), lo sirve con rangos HTTP. Si no existe, el navegador puede usar OpenFreeMap cuando tiene red. El procedimiento para generar ese archivo está en `docs/manuals/admin.html`.
 
 ---
 
