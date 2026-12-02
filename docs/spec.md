@@ -346,7 +346,7 @@ PRAGMAs: `WAL`, `synchronous=FULL`.
 
 - Intervalo: `WORKER_INTERVAL` = 30 s
 - Rate limit global: ≥ `OSM_RATE_LIMIT_SECONDS` = 3 s entre POSTs
-- Endpoint: `POST https://api.openstreetmap.org/api/0.6/notes.json`
+- Endpoint: `POST` a `OSM_API_URL`. Por defecto `https://api.openstreetmap.org/api/0.6/notes.json`. Para notas de práctica, `https://master.apis.dev.openstreetmap.org/api/0.6/notes.json` (el mismo sitio que `https://api06.dev.openstreetmap.org`). El enlace que vuelve en el DM usa ese servidor: en el API real es `https://www.openstreetmap.org/note/{id}`; en el de pruebas, `https://master.apis.dev.openstreetmap.org/note/{id}`. Una cuenta o un `OSM_OAUTH_TOKEN` del sitio real no sirve en el de pruebas: ahí el token queda vacío (POST anónimo) o es uno creado en ese sitio. El mapa de una coordenada sigue abriendo `www.openstreetmap.org`
 - Fallo transitorio (sin conexión, timeout, HTTP 429, HTTP 5xx): un intento por nota en esa pasada. No avanza el contador permanente, no duerme 60 s y la nota sigue `pending`. El siguiente ciclo del worker vuelve a intentar. Un corte de horas o días no agota la cola.
 - Fallo definitivo (HTTP 400, y HTTP 403 que no sea rate limit): hasta `OSM_MAX_RETRIES` = 3 en la misma pasada; `OSM_RETRY_DELAY_SECONDS` = 60 s solo entre esos fallos de esa nota. No hay esa pausa entre notas que tuvieron éxito
 - En un fallo definitivo, `last_error` persiste `… (intento n/N)`. Al llegar a `(intento 3/3)` el estado pasa a `failed`. Esas filas no entran en el `LIMIT` de la pasada. `#osmretry` las devuelve a `pending`
@@ -420,6 +420,7 @@ Cambios relevantes respecto al MVP inicial:
 | `POSITION_BITS_ALERT` | 16 |
 | `DEDUP_TIME_BUCKET_SECONDS` | 120 |
 | `DEDUP_LOCATION_PRECISION` | 4 |
+| `OSM_API_URL` | `https://api.openstreetmap.org/api/0.6/notes.json` |
 | `OSM_RATE_LIMIT_SECONDS` | 3 |
 | `OSM_MAX_RETRIES` | 3 |
 | `WORKER_INTERVAL` | 30 |

@@ -126,8 +126,13 @@ POS_MAX = 120  # Increased from 60 to 120 seconds to accommodate 60s broadcast m
 DEDUP_TIME_BUCKET_SECONDS = 120
 DEDUP_LOCATION_PRECISION = 4  # decimal places for lat/lon
 
-# OSM API
-OSM_API_URL = "https://api.openstreetmap.org/api/0.6/notes.json"
+# OSM Notes API. The default is the live site. Practice notes use the
+# development server, which has its own accounts: a live token does not work there.
+# https://master.apis.dev.openstreetmap.org/api/0.6/notes.json
+OSM_API_URL = os.getenv(
+    "OSM_API_URL",
+    "https://api.openstreetmap.org/api/0.6/notes.json",
+).strip()
 OSM_RATE_LIMIT_SECONDS = 3
 OSM_MAX_RETRIES = 3  # Maximum retry attempts for failed OSM API calls
 OSM_RETRY_DELAY_SECONDS = 60  # Delay between retries
@@ -136,6 +141,21 @@ OSM_RETRY_DELAY_SECONDS = 60  # Delay between retries
 NOMINATIM_API_URL = "https://nominatim.openstreetmap.org/reverse"
 NOMINATIM_RATE_LIMIT_SECONDS = 1  # Nominatim requires max 1 request per second
 NOMINATIM_TIMEOUT = 5  # seconds
+
+
+def note_page_url(note_id: int) -> str:
+    """Public page for a note created at ``OSM_API_URL``.
+
+    The live API host does not serve the note page. That page is on
+    www.openstreetmap.org. The development server serves both.
+    """
+    api = OSM_API_URL.rstrip("/")
+    marker = "/api/0.6/notes"
+    origin = api.split(marker, 1)[0] if marker in api else api
+    if origin == "https://api.openstreetmap.org":
+        return f"https://www.openstreetmap.org/note/{note_id}"
+    return f"{origin}/note/{note_id}"
+
 
 # Meshtastic message limits
 MESHTASTIC_MAX_MESSAGE_LENGTH = 200  # Safe limit (theoretical max is ~237 bytes)

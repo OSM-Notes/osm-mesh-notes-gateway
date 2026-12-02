@@ -10,11 +10,11 @@ import requests
 
 from . import config
 from .config import (
-    OSM_API_URL,
     OSM_MAX_RETRIES,
     OSM_RATE_LIMIT_SECONDS,
     OSM_RETRY_DELAY_SECONDS,
     REPORTER_ALIAS_MAX_LEN,
+    note_page_url,
 )
 from .database import Database
 from .i18n import _
@@ -28,6 +28,7 @@ class OSMWorker:
     def __init__(self, db: Database):
         self.db = db
         self.last_send_time = 0.0
+        logger.info("OSM notes API: %s", config.OSM_API_URL)
         self.retry_counts: Dict[str, int] = {}  # Permanent failures only, per queue_id
         self._last_error_detail: Optional[str] = None  # Store last error detail for process_pending
         self._last_error_transient: bool = False
@@ -131,7 +132,7 @@ class OSMWorker:
             return (
                 {
                     "id": 999999,
-                    "url": "https://www.openstreetmap.org/note/999999",
+                    "url": note_page_url(999999),
                 },
                 None,
                 False,
@@ -161,14 +162,14 @@ class OSMWorker:
             request_kwargs: Dict[str, Any] = {"data": payload, "timeout": 10}
             if config.OSM_OAUTH_TOKEN:
                 request_kwargs["headers"] = {"Authorization": f"Bearer {config.OSM_OAUTH_TOKEN}"}
-            response = requests.post(OSM_API_URL, **request_kwargs)
+            response = requests.post(config.OSM_API_URL, **request_kwargs)
 
             self.last_send_time = time.time()
 
             if response.status_code == 200:
                 data = response.json()
                 note_id = data.get("properties", {}).get("id")
-                note_url = f"https://www.openstreetmap.org/note/{note_id}"
+                note_url = note_page_url(note_id)
 
                 logger.info(f"Note created successfully: #{note_id} - {note_url}")
                 self._last_error_detail = None

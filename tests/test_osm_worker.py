@@ -10,7 +10,7 @@ import pytest
 if importlib.util.find_spec("requests") is None:
     sys.modules["requests"] = MagicMock()
 
-from gateway.config import OSM_MAX_RETRIES
+from gateway.config import OSM_MAX_RETRIES, note_page_url
 from gateway.database import Database
 from gateway.osm_worker import OSMWorker
 
@@ -32,6 +32,10 @@ def worker(db):
 def test_send_note_dry_run(mock_post, worker, monkeypatch):
     """DRY_RUN returns the mock id and does not call the network."""
     monkeypatch.setattr("gateway.config.DRY_RUN", True)
+    monkeypatch.setattr(
+        "gateway.config.OSM_API_URL",
+        "https://api.openstreetmap.org/api/0.6/notes.json",
+    )
 
     result = worker.send_note(lat=1.0, lon=2.0, text="Test note")
     assert result["id"] == 999999
@@ -43,6 +47,10 @@ def test_send_note_dry_run(mock_post, worker, monkeypatch):
 def test_send_note_success(mock_post, worker, monkeypatch):
     """Test successful note sending."""
     monkeypatch.setattr("gateway.config.DRY_RUN", False)
+    monkeypatch.setattr(
+        "gateway.config.OSM_API_URL",
+        "https://api.openstreetmap.org/api/0.6/notes.json",
+    )
 
     mock_response = Mock()
     mock_response.status_code = 200
@@ -63,6 +71,31 @@ def test_send_note_success(mock_post, worker, monkeypatch):
     assert body["text"].endswith(
         "\n\n---\nCreated via OSM Mesh Notes Gateway (LoRa mesh → OSM Notes)"
     )
+    assert mock_post.call_args.args[0] == "https://api.openstreetmap.org/api/0.6/notes.json"
+
+
+@patch("gateway.osm_worker.requests.post")
+def test_send_note_uses_the_development_api(mock_post, worker, monkeypatch):
+    """A configured development API receives the POST and the note link."""
+    monkeypatch.setattr("gateway.config.DRY_RUN", False)
+    dev_api = "https://master.apis.dev.openstreetmap.org/api/0.6/notes.json"
+    monkeypatch.setattr("gateway.config.OSM_API_URL", dev_api)
+
+    mock_response = Mock()
+    mock_response.status_code = 200
+    mock_response.json.return_value = {"properties": {"id": 77}}
+    mock_post.return_value = mock_response
+
+    result = worker.send_note(lat=1.0, lon=2.0, text="Practice", locale="en")
+
+    assert mock_post.call_args.args[0] == dev_api
+    assert result["url"] == "https://master.apis.dev.openstreetmap.org/note/77"
+
+    monkeypatch.setattr(
+        "gateway.config.OSM_API_URL",
+        "https://api.openstreetmap.org/api/0.6/notes.json",
+    )
+    assert note_page_url(7) == "https://www.openstreetmap.org/note/7"
 
 
 @patch("gateway.osm_worker.requests.post")

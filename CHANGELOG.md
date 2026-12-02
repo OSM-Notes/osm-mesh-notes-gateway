@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A second Meshtastic USB radio can be identified from the LAN dashboard and, only after confirmation, set as a field reporter (region, `CLIENT`, 60 s position, secondary `osmnotes`). The gateway radio is not written from that card. A probe that sticks is abandoned.
 
 ### Changed
+- `OSM_API_URL` selects the Notes API. The default stays the live API. The note link follows that server, so practice notes can go to `master.apis.dev.openstreetmap.org`.
 - The dashboard map and the arrival line use only fixes heard on the gateway radio's `osmnotes` channel. A public-channel fix stays in the cache so a note can still be rejected as stale.
 - A position packet with no `channel` key is channel 0, because `MessageToDict` drops zeros. The public-channel wording is used only when the gateway radio's own channel 0 is a default channel. The field card waits until the radio has rebooted before trusting 60 s and 15 s. The second stale-GPS DM is scheduled instead of slept on the receive thread. Modem preset names match firmware 2.7.26, including `LongTurbo` and `LongMod`.
 - A stale-GPS rejection is followed by a second DM with the local time the last position was heard, its coordinates, and an OpenStreetMap link that opens that point.
