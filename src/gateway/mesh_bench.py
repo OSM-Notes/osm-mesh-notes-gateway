@@ -9,6 +9,7 @@ read-back. The script on the laptop performs the USB and SSH steps.
 import re
 import secrets
 import shlex
+import struct
 from datetime import datetime, timezone
 from ipaddress import ip_address
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
@@ -20,6 +21,7 @@ from .config import (
     POS_MAX,
     TRAVEL_MIN_METERS,
 )
+from .mesh_channel import PUBLIC_PSK_LONG
 from .position_cache import haversine_m
 
 # Practice notes only. A live token does not work on this host.
@@ -32,6 +34,8 @@ FIRMWARE_SMART_FLOOR = 300
 
 # Dedicated chain so the bench can always remove its own rules.
 IPTABLES_CHAIN = "OSM_BENCH_CUT"
+# Raspberry Pi OS often has nftables and no iptables binary. Same cut, other tool.
+NFT_TABLE = "osm_bench"
 # #osmstatus probes the site. The worker posts to the development API.
 CUT_HOSTS = (
     "www.openstreetmap.org",
@@ -202,6 +206,80 @@ def reply_is_complete(
     return total > 0 and indexes >= set(range(1, total + 1))
 
 
+def public_channel_text(packet_id: int, sender: int, encrypted: bytes) -> Optional[str]:
+    """Text from a DM the radio forwarded still encrypted with the public key.
+
+    The Default key (``AQ==``) is not a secret. Some firmware builds hand the
+    host the ciphertext of a direct message on that channel instead of the
+    decoded text. A payload that is not that plaintext returns None.
+    """
+    if isinstance(packet_id, bool) or isinstance(sender, bool):
+        return None
+    if not isinstance(packet_id, int) or not isinstance(sender, int):
+        return None
+    if not isinstance(encrypted, (bytes, bytearray)) or not encrypted:
+        return None
+    try:
+        from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    except ImportError:
+        return None
+    nonce = struct.pack("<QI", packet_id & 0xFFFFFFFFFFFFFFFF, sender & 0xFFFFFFFF)
+    nonce += b"\x00\x00\x00\x00"
+    decryptor = Cipher(algorithms.AES(PUBLIC_PSK_LONG), modes.CTR(nonce)).decryptor()
+    plain = decryptor.update(bytes(encrypted)) + decryptor.finalize()
+    text = _channel_plaintext(plain)
+    if text is None:
+        return None
+    readable = sum(1 for char in text if char.isprintable() or char == "\n")
+    if not text or readable * 4 < len(text) * 3:
+        return None
+    return text
+
+
+def _channel_plaintext(plain: bytes) -> Optional[str]:
+    """The text field of a Meshtastic Data payload, if one is there."""
+    for chunk in _length_delimited(plain):
+        try:
+            text = chunk.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        if text and any(char.isalpha() for char in text):
+            return text
+    return None
+
+
+def _length_delimited(blob: bytes) -> List[bytes]:
+    """Length-delimited protobuf fields. Stops at the first field it cannot walk."""
+    found: List[bytes] = []
+    index = 0
+    size = len(blob)
+    while index < size:
+        tag = blob[index]
+        index += 1
+        wire = tag & 7
+        if wire == 0:
+            while index < size and blob[index] & 0x80:
+                index += 1
+            index += 1
+        elif wire == 2:
+            length = 0
+            shift = 0
+            while index < size:
+                byte = blob[index]
+                index += 1
+                length |= (byte & 0x7F) << shift
+                if not byte & 0x80:
+                    break
+                shift += 7
+            if length < 0 or index + length > size:
+                break
+            found.append(blob[index : index + length])
+            index += length
+        else:
+            break
+    return found
+
+
 def trail_chord_m(points: Sequence[Mapping]) -> float:
     """Longest distance between fixes. One fix, or none, is 0 m."""
     coords: List[Tuple[float, float]] = []
@@ -221,13 +299,24 @@ def trail_chord_m(points: Sequence[Mapping]) -> float:
     return longest
 
 
-def window_trail_problem(points: Sequence[Mapping]) -> Optional[str]:
+def window_trail_problem(points: Sequence[Mapping], since: Optional[float] = None) -> Optional[str]:
     """Spanish sentence when the track is long enough to be a walk.
 
     A T-Echo left at a window may still draw a short segment from GNSS noise.
-    The arrival sentence stays off below ``TRAVEL_MIN_METERS``.
+    The arrival sentence stays off below ``TRAVEL_MIN_METERS``. ``since`` is the
+    Pi clock at the start of the run: the map keeps six hours, and only the
+    fixes from this run belong to the window.
     """
-    chord = trail_chord_m(points)
+    chosen = points
+    if since is not None:
+        chosen = []
+        for point in points:
+            heard = point.get("received_at")
+            if isinstance(heard, bool) or not isinstance(heard, (int, float)):
+                continue
+            if heard >= since:
+                chosen.append(point)
+    chord = trail_chord_m(chosen)
     if chord >= TRAVEL_MIN_METERS:
         return (
             f"La cuerda del rastro mide {chord:.0f} m. "
@@ -316,6 +405,43 @@ def iptables_cut_steps(
     if not steps:
         raise ValueError("the cut needs at least one address")
     return steps
+
+
+def nft_cut_script(ipv4: Sequence[str], ipv6: Sequence[str] = ()) -> str:
+    """nftables ruleset that rejects outbound traffic to those addresses.
+
+    Loaded with ``nft -f -`` after the previous ``osm_bench`` tables are deleted.
+    """
+    families = (("ip", "ip daddr", list(ipv4)), ("ip6", "ip6 daddr", list(ipv6)))
+    chunks: List[str] = []
+    for family, match, addresses in families:
+        if not addresses:
+            continue
+        for address in addresses:
+            if not usable_address(address):
+                raise ValueError(f"refusing non-address {address!r}")
+        rules = "\n".join(f"        {match} {address} reject" for address in addresses)
+        chunks.append(
+            f"table {family} {NFT_TABLE} {{\n"
+            "    chain cut {\n"
+            "        type filter hook output priority 0; policy accept;\n"
+            f"{rules}\n"
+            "    }\n"
+            "}\n"
+        )
+    if not chunks:
+        raise ValueError("the cut needs at least one address")
+    return "".join(chunks)
+
+
+def nft_clear_steps(table: str = NFT_TABLE) -> List[IptablesStep]:
+    """Drop the bench tables. A missing table is not a failure."""
+    if not re.fullmatch(r"[a-z][a-z0-9_]{0,28}", table):
+        raise ValueError(f"refusing nft table {table!r}")
+    return [
+        IptablesStep(["nft", "delete", "table", "ip", table], allow=(0, 1)),
+        IptablesStep(["nft", "delete", "table", "ip6", table], allow=(0, 1)),
+    ]
 
 
 def iptables_clear_steps(chain: str = IPTABLES_CHAIN) -> List[IptablesStep]:
@@ -458,8 +584,8 @@ def environment_problems(observed: Mapping) -> List[str]:
         problems.append("El T-Echo no lista el puesto.")
     if observed.get("needs_gnss") and not observed.get("gnss") and not observed.get("radio_error"):
         problems.append("El T-Echo no tiene un fix GNSS.")
-    if observed.get("needs_iptables") and not observed.get("iptables"):
-        problems.append("iptables no responde con sudo en la Pi.")
+    if observed.get("needs_iptables") and not (observed.get("iptables") or observed.get("nft")):
+        problems.append("Ni iptables ni nft responden con sudo en la Pi.")
     if observed.get("needs_iptables") and not observed.get("cut_dns"):
         problems.append("La Pi no resolvió los hosts del corte de red.")
     if observed.get("needs_stub"):
@@ -559,19 +685,19 @@ def malla_online_plan(run_id: str, node_id: str, alias: str = "Banco") -> List[d
         {
             "name": "idioma actual",
             "send": "#osmlang",
-            "needles": ["Idioma actual"],
+            "any_needles": ["Idioma actual", "Current language"],
             "timeout": 40,
         },
         {
             "name": "idioma en",
             "send": "#osmlang en",
-            "needles": [": en"],
+            "needles": ["Language changed to English"],
             "timeout": 40,
         },
         {
             "name": "idioma es",
             "send": "#osmlang es",
-            "needles": [": es"],
+            "needles": ["Idioma cambiado a Español"],
             "timeout": 40,
         },
         {
@@ -589,10 +715,18 @@ def malla_online_plan(run_id: str, node_id: str, alias: str = "Banco") -> List[d
         {
             "name": "nota con equipo",
             "send": first,
-            "needles": [DEV_NOTE_HOST + "/note/", run_id],
+            "needles": [DEV_NOTE_HOST + "/note/"],
             "check": "created",
             "alias": alias,
             "timeout": 70,
+        },
+        {
+            # Same coordinates again so the fix is younger than POS_GOOD.
+            # Older than that, the text gains the approximate prefix and dedup misses.
+            "name": "duplicado",
+            "send": first,
+            "needles": ["ya estaba registrado"],
+            "timeout": 40,
         },
         {
             "name": "borrar equipo",
@@ -603,16 +737,10 @@ def malla_online_plan(run_id: str, node_id: str, alias: str = "Banco") -> List[d
         {
             "name": "atajo derrumbe",
             "send": f"#osmnote derrumbe banco {run_id}",
-            "needles": ["Derrumbe. Paso bloqueado", run_id],
+            "needles": [DEV_NOTE_HOST + "/note/"],
             "check": "created",
             "expanded": "Derrumbe. Paso bloqueado o estructura caída.",
             "timeout": 70,
-        },
-        {
-            "name": "duplicado",
-            "send": first,
-            "needles": ["ya estaba registrado"],
-            "timeout": 40,
         },
         {
             "name": "conteo",
@@ -635,7 +763,7 @@ def malla_online_plan(run_id: str, node_id: str, alias: str = "Banco") -> List[d
         {
             "name": "variante con guion",
             "send": f"#osm-note banco {run_id} variante",
-            "needles": [DEV_NOTE_HOST + "/note/", run_id],
+            "needles": [DEV_NOTE_HOST + "/note/"],
             "check": "created",
             "timeout": 70,
         },
@@ -646,6 +774,14 @@ def malla_online_plan(run_id: str, node_id: str, alias: str = "Banco") -> List[d
             "timeout": 40,
         },
     ]
+
+
+def note_command(text: str) -> bool:
+    """True when this send is a note. ``#osmnotetest`` only checks the word boundary."""
+    lowered = text.strip().lower()
+    if lowered == "#osmnote":
+        return True
+    return lowered.startswith(("#osmnote ", "#osm-note", "#osm_note"))
 
 
 def offline_note_text(run_id: str) -> str:

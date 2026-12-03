@@ -2,7 +2,7 @@
 # Script to sync changes to server and clean untracked files
 # Usage: ./scripts/sync_to_server.sh [server_ip]
 
-SERVER="${1:-192.168.2.121}"
+SERVER="${1:-192.168.0.5}"
 REPO_DIR="/home/angoca/LoRa-Meshtastic-OSM-notes-bot"
 
 echo "Syncing repository to server $SERVER..."

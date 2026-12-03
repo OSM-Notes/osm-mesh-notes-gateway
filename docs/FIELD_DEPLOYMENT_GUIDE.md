@@ -25,7 +25,7 @@ Esta guía describe los elementos necesarios y pasos para desplegar el gateway e
 - [ ] **Teclado USB** - Para entrada de comandos cuando se accede directamente
 - [ ] **Mouse USB** - Para facilitar la navegación (opcional pero recomendado)
 - [ ] **Computador portátil** - Para acceso SSH cuando la red es la misma
-- [ ] **Cable de red Ethernet** (opcional) - Para conexión directa si hay router disponible
+- [ ] **Cable de red Ethernet** — Enlace del puesto. Conéctalo siempre que haya roseta. El Wi‑Fi es el respaldo y lleva el ahorro de energía apagado (paso 2)
 
 ### Conectividad y energía
 
@@ -75,11 +75,22 @@ Esta guía describe los elementos necesarios y pasos para desplegar el gateway e
    uname -a
    ```
 
-2. **Configurar WiFi** (si es necesario):
+2. **Configurar WiFi** solo si no hay cable Ethernet:
    ```bash
    sudo raspi-config
    # System Options → Wireless LAN → Configurar SSID y contraseña
    ```
+   En la Pi 3 el Wi‑Fi se duerme y deja de contestar (el SSH sigue encendido) hasta que alguien conecta HDMI o un mouse. Apaga ese ahorro. El `2` de NetworkManager significa apagado. El instalador ya deja el archivo si NetworkManager está presente; al cambiar de red hay que repetir el `modify`.
+   ```bash
+   sudo tee /etc/NetworkManager/conf.d/wifi-powersave-off.conf >/dev/null <<'EOF'
+   [connection]
+   wifi.powersave = 2
+   EOF
+   sudo nmcli connection modify "NOMBRE-DE-LA-RED" 802-11-wireless.powersave 2
+   sudo nmcli connection up "NOMBRE-DE-LA-RED"
+   sudo iw dev wlan0 get power_save
+   ```
+   La última línea tiene que decir `Power save: off`.
 
 3. **Verificar conexión**:
    ```bash

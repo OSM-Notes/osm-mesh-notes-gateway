@@ -231,6 +231,20 @@ def test_process_failed_notifications_only_after_max_retries(notifications, db, 
     serial.send_dm.assert_not_called()
 
 
+def test_failure_dm_is_split_before_it_exceeds_the_lora_payload(notifications, db, serial):
+    """The notice with a 100-character error is 234 bytes. The radio stops at 233."""
+    queue_id = db.create_note("node1", 1.0, 2.0, "long", "long")
+    db.update_note_error(queue_id, "x" * 100, retry_count=OSM_MAX_RETRIES)
+
+    notifications.process_failed_notifications()
+
+    parts = [call.args[1] for call in serial.send_dm.call_args_list]
+    assert len(parts) >= 2
+    assert all(len(part.encode("utf-8")) <= 233 for part in parts)
+    assert "múltiples intentos" in "".join(parts)
+    assert db.get_note_by_queue_id(queue_id)["notified_failed"] == 1
+
+
 def test_q_to_note_still_sent_after_failure_notification(notifications, db, serial):
     """A later send still emits Q→Note when notified_sent is 0."""
     notifications.geocoding.reverse_geocode = Mock(return_value=None)

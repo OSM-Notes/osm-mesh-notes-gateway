@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Hardware bench `scripts/prueba_integracion.py` (`preflight`, `malla`, `perfil`, `reintento`) against a T-Echo on USB and the gateway Pi, using the OSM development server. It is not part of CI. Every command checks SSH, sudo, the development API, the dashboard, SQLite, and the T-Echo before it writes a radio or sends a command. See spec §16.2.
+- Hardware bench `scripts/prueba_integracion.py` (`preflight`, `malla`, `perfil`, `reintento`) against a T-Echo on USB and the gateway Pi, using the OSM development server. It is not part of CI. Every command checks SSH, sudo, the development API, the dashboard, SQLite, and the T-Echo before it writes a radio or sends a command. The network cut uses iptables or, when that binary is absent, nftables. Commands go out on channel 0 to the whole channel; a direct message stays encrypted to the gateway key and the Heltec does not open it. A reply the T-Echo forwards still encrypted with the public Default key is decoded by the bench. Before each note the bench injects a fresh fix on osmnotes, because the open serial session can pause the radio's own broadcasts. The slow-channel warning is requested in the same session as the fix that opened a gap longer than two minutes; the USB port stays closed while that gap ages, because an open session makes this firmware emit another fix and the gap collapses. The 16-bit fix is also waited with the port closed: an open session pauses the broadcast, and an injected position does not carry precision bits. After that reboot the wait covers the minute this firmware stays quiet once USB is released, plus one broadcast interval. See spec §16.2.
 - Field positions go out on a secondary channel `osmnotes` (public key `AQ==`, precision 32). Channel 0 stays the public preset so the frequency slot does not change. Firmware 2.7 otherwise raises the position intervals to 3600 s / 300 s on the next boot, and `#osmnote` is rejected as stale GPS. The field card writes that channel; a full 8-channel table writes nothing. After the radio reboots, the card checks that 60 s and 15 s stuck.
 - The gateway radio is checked for the same channel on connect. A missing channel is a WARNING and a line on the LAN dashboard. It is not written by the process: `scripts/configurar_canal_gateway.sh` adds it with the CLI.
 - `#osmhelp` explains how to add `osmnotes` from the app. A stale fix heard on the public channel says the channel is missing. A node whose public-channel positions are slower than `POS_MAX` gets one DM. The daily announcement defaults to on: "Puesto de notas OSM activo: escribe #osmhelp".
@@ -56,6 +56,7 @@ First stable release for field deployment. Package metadata, the spec header, an
 - SQLite timestamps use timezone-aware UTC and an explicit `sqlite3` datetime adapter (Python 3.12+ deprecation).
 
 ### Fixed
+- The exhausted-retry DM was dropped with "Data payload too big". With the stored error the Spanish notice is 234 bytes and the radio accepts 233, so it is split like the other long replies.
 - Builtin generics (`set[str]`, `list[str]`) crashed imports on Python 3.8. Annotations in the i18n module and its tests use `typing.Set` and `typing.List`.
 
 ## [0.2.0] - 2026-08-12

@@ -409,11 +409,32 @@ class NotificationManager:
                 + _("Usa #osmlist para ver detalles.\n", user_lang)
                 + _("⚠️ No envíes datos personales ni emergencias de cualquier tipo.", user_lang)
             )
-            if self.serial.send_dm(node_id, error_msg):
+            if self._send_split_dm(node_id, error_msg):
                 # Remember the failure DM without consuming the Q→Note flag.
                 for note in notes:
                     self.db.mark_notified_failed(note["local_queue_id"])
                 self._record_notification(node_id)
+
+    def _send_split_dm(self, node_id: str, message: str) -> bool:
+        """Send a DM in parts that each fit in one LoRa payload.
+
+        ``send_dm`` rejects the whole text when it is past
+        ``DATA_PAYLOAD_LEN`` (233 bytes). The exhausted-retry notice, with
+        the stored error, lands just past that.
+        """
+        parts = split_long_message(message)
+        for index, part in enumerate(parts):
+            if index:
+                time.sleep(3.5)
+            if not self.serial.send_dm(node_id, part):
+                logger.error(
+                    "Failed to send DM part %s/%s to %s",
+                    index + 1,
+                    len(parts),
+                    node_id,
+                )
+                return False
+        return True
 
     def _check_antispam(self, node_id: str) -> bool:
         """Check if node has exceeded anti-spam limit."""

@@ -6,7 +6,10 @@ gateway service. This is not part of CI. The procedure is spec section 16.
 
 The app must not be connected to the T-Echo at the same time: Bluetooth and
 this serial session cannot share the radio. The Pi user needs passwordless
-sudo for iptables, ip6tables, sqlite3, tee, and systemctl.
+sudo for iptables or nft, sqlite3, tee, and systemctl. Commands go out on
+channel 0 to the whole channel, the same way a note typed on the radio does.
+A direct message is encrypted to the gateway public key and the Heltec does
+not open it. Replies still come back as direct messages.
 """
 
 import argparse
@@ -14,6 +17,9 @@ import json
 import os
 import subprocess
 import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(line_buffering=True)
 import tempfile
 import threading
 import time
@@ -57,10 +63,14 @@ from gateway.mesh_bench import (  # noqa: E402
     join_dms,
     malla_online_plan,
     new_run_id,
+    nft_clear_steps,
+    nft_cut_script,
+    note_command,
     offline_note_text,
     parse_env_file,
     parse_getent_ahosts,
     preflight_problems,
+    public_channel_text,
     queued_note_problems,
     released_note_problems,
     remote_shell,
@@ -69,12 +79,12 @@ from gateway.mesh_bench import (  # noqa: E402
     select_gateway,
     sixteen_bit_profile_problems,
     step_problems,
-    trail_chord_m,
     window_trail_problem,
 )
 from gateway.mesh_channel import (  # noqa: E402
     FieldChannelError,
     channel_status,
+    field_channel_index,
     remove_field_channel,
     set_field_channel_precision,
 )
@@ -204,15 +214,33 @@ class Pi:
         for step in steps:
             self.sudo(step.argv, allow=step.allow)
 
+    def _iptables_ready(self):
+        return (
+            self.run(["sudo", "-n", "iptables", "-L", "OUTPUT", "-n"], timeout=20).returncode == 0
+        )
+
     def cut(self):
         ipv4, ipv6 = self.resolve_cut()
-        self.apply_steps(iptables_clear_steps())
-        self.apply_steps(iptables_cut_steps(ipv4, ipv6))
+        if self._iptables_ready():
+            self.apply_steps(iptables_clear_steps())
+            self.apply_steps(iptables_cut_steps(ipv4, ipv6))
+            return
+        self._clear_nft()
+        script = nft_cut_script(ipv4, ipv6)
+        result = self.run(["sudo", "-n", "nft", "-f", "-"], input_bytes=script.encode(), timeout=20)
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout).decode("utf-8", "replace").strip()
+            raise RuntimeError(detail or "nft no instaló el corte")
+
+    def _clear_nft(self):
+        for step in nft_clear_steps():
+            self.sudo(step.argv, allow=step.allow + (127,))
 
     def clear_cut(self):
         for step in iptables_clear_steps():
-            # 127: ip6tables is not installed. A missing chain is already allowed.
+            # 127: iptables or ip6tables is not installed. A missing chain is already allowed.
             self.sudo(step.argv, allow=step.allow + (127,))
+        self._clear_nft()
 
     def restart(self, dashboard):
         self.sudo(["systemctl", "restart", self.service], timeout=40)
@@ -280,13 +308,14 @@ class BenchRadio:
         self.gateway_name = gateway_name
         self._lock = threading.Lock()
         self._inbox = []
+        self._seen_ids = set()
         self.iface = meshtastic.serial_interface.SerialInterface(devPath=port)
         try:
             info = self.iface.getMyNodeInfo() or {}
             user = info.get("user") or {}
             self.node_id = user.get("id") or ""
             self.my_num = self.iface.myInfo.my_node_num
-            pub.subscribe(self._on_text, "meshtastic.receive.text")
+            pub.subscribe(self._on_text, "meshtastic.receive")
             self.gateway = self._wait_gateway()
             number = self.gateway.get("num")
             if isinstance(number, bool) or not isinstance(number, int):
@@ -298,7 +327,7 @@ class BenchRadio:
 
     def close(self):
         try:
-            pub.unsubscribe(self._on_text, "meshtastic.receive.text")
+            pub.unsubscribe(self._on_text, "meshtastic.receive")
         except Exception:
             pass
         iface = getattr(self, "iface", None)
@@ -347,16 +376,22 @@ class BenchRadio:
         return float(lat), float(lon)
 
     def send(self, text):
-        self.iface.sendText(
-            text,
-            destinationId=self.gateway_num,
-            wantAck=True,
-            channelIndex=0,
-        )
+        # Channel traffic, not a DM. Firmware encrypts a DM to the gateway
+        # public key, and the Heltec leaves that packet closed when its node
+        # record is stale. A note typed on the radio arrives as a channel
+        # message, which is what the gateway decrypted in the field.
+        self.iface.sendText(text, wantAck=False, channelIndex=0)
 
-    def send_fix(self, lat, lon):
-        """Broadcast the current fix on channel 0 so the gateway hears that slot."""
-        self.iface.sendPosition(latitude=lat, longitude=lon, channelIndex=0)
+    def send_fix(self, lat, lon, channel=0):
+        """Broadcast the current fix. Channel 0 is the public slot; osmnotes is the field slot."""
+        self.iface.sendPosition(latitude=lat, longitude=lon, channelIndex=channel)
+
+    def field_slot(self):
+        node = self.iface.getNode("^local")
+        slot = field_channel_index(getattr(node, "channels", None))
+        if slot is None:
+            raise RuntimeError("el T-Echo no tiene osmnotes")
+        return slot
 
     def wait_reply(self, timeout):
         cursor = len(self._inbox)
@@ -407,9 +442,21 @@ class BenchRadio:
             return
         if packet.get("to") in (BROADCAST_TO, 0):
             return
+        packet_id = packet.get("id")
+        if packet_id is not None and packet_id in self._seen_ids:
+            return
         text = (packet.get("decoded") or {}).get("text")
+        if not isinstance(text, str):
+            raw = packet.get("raw")
+            encrypted = getattr(raw, "encrypted", None) if raw is not None else None
+            if encrypted:
+                text = public_channel_text(
+                    getattr(raw, "id", 0), getattr(raw, "from"), bytes(encrypted)
+                )
         if not isinstance(text, str) or "Puesto de notas OSM activo" in text:
             return
+        if packet_id is not None:
+            self._seen_ids.add(packet_id)
         with self._lock:
             self._inbox.append((time.monotonic(), text))
 
@@ -487,11 +534,52 @@ def _gateway_env(pi):
     return values, region, dry
 
 
-def commit_and_reread(port, mutate):
-    """Write a channel change, wait for the firmware reboot, and read it back."""
+def read_facts(port):
     session = _MeshtasticSession(port)
     try:
-        session.read()
+        return session.read()
+    finally:
+        session.close()
+
+
+def wait_for_floor(port, facts):
+    """The firmware applies 3600 s / 300 s a few seconds after the first reboot.
+
+    That rewrite can reboot the radio again. The first read still shows 60 s / 15 s.
+    """
+    deadline = time.monotonic() + 50
+    while floor_problems(facts.get("broadcast_secs"), facts.get("smart_interval")):
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(3)
+        try:
+            facts = read_facts(port)
+        except OSError:
+            continue
+    return facts
+
+
+def commit_and_reread(port, mutate):
+    """Write a channel change, wait for the firmware reboot, and read it back.
+
+    The port disappears for a moment when the radio reboots. Wait for it
+    before writing. The write itself is not repeated: a second pass would
+    not find the channel the first pass just disabled.
+    """
+    last_error = None
+    session = None
+    for _attempt in range(4):
+        session = _MeshtasticSession(port)
+        try:
+            session.read()
+            break
+        except OSError as exc:
+            last_error = exc
+            session.close()
+            time.sleep(3)
+    else:
+        raise RuntimeError(f"no se pudo abrir el radio: {last_error}")
+    try:
         mutate(session.node)
         uptime = session._last_uptime
     except Exception:
@@ -504,14 +592,15 @@ def commit_and_reread(port, mutate):
         session.close()
 
 
-def restore_profile(port, report):
+def restore_profile(port, report, quiet=False):
     print("Restaurando el perfil de campo del T-Echo…")
     session = _MeshtasticSession(port)
     try:
         session.read()
         facts = session.apply_field_profile()
     except Exception as exc:
-        report.fail("restaurar perfil", str(exc))
+        if not quiet:
+            report.fail("restaurar perfil", str(exc))
         return None
     finally:
         session.close()
@@ -542,6 +631,116 @@ def wait_position(pi, node_id, previous_at, timeout, label):
         f"{label}: el puesto no registró una posición nueva "
         f"(último received_at={last.get('at')})"
     )
+
+
+def wait_aged_fix(pi, node_id, minimum, timeout):
+    """Wait until the newest stored fix is at least ``minimum`` seconds old.
+
+    The serial port must stay closed. A packet still in flight after the
+    port closes becomes the new baseline, so the next fix opens a real gap.
+    """
+    deadline = time.monotonic() + timeout
+    baseline = None
+    row = {}
+    while time.monotonic() < deadline:
+        row = pi.position_row(node_id)
+        heard = row.get("at")
+        if isinstance(heard, (int, float)) and (baseline is None or heard > baseline + 0.5):
+            baseline = heard
+        if baseline is not None and pi.clock() - baseline >= minimum:
+            return row
+        time.sleep(5)
+    raise RuntimeError(
+        f"la posición no llegó a {int(minimum)} s sin otra más nueva "
+        f"(último received_at={row.get('at')})"
+    )
+
+
+def _wait_sixteen_bit_fix(args, pi, node_id, previous_at):
+    """Return the next stored fix, with the serial port left closed.
+
+    A reboot can drop GNSS, and this firmware stays quiet for about a minute
+    after the USB port closes. Listen for one broadcast first. If none comes,
+    wait until the radio has a fix again, then through that quiet minute plus
+    one 60 s interval. A position emitted while checking the fix counts.
+    """
+    try:
+        return wait_position(pi, node_id, previous_at, 90, "fix de 16 bits")
+    except RuntimeError:
+        pass
+    print("… sin emisión; esperando un fix GNSS tras el reinicio")
+    baseline = previous_at
+    deadline = time.monotonic() + 120
+    saw_fix = False
+    while time.monotonic() < deadline:
+        try:
+            with BenchRadio(args.port, args.gateway) as radio:
+                saw_fix = radio.fix() is not None
+        except OSError:
+            saw_fix = False
+        row = pi.position_row(node_id)
+        heard = row.get("at")
+        if isinstance(heard, (int, float)) and (baseline is None or heard > baseline + 0.5):
+            return row
+        if saw_fix:
+            break
+        time.sleep(15)
+    if not saw_fix:
+        return None
+    print("… esperando el anuncio de 16 bits con el puerto cerrado (hasta 150 s)")
+    try:
+        return wait_position(pi, node_id, baseline, 150, "fix de 16 bits")
+    except RuntimeError:
+        return None
+
+
+def probe_slow_channel(report, port, gateway, pi, node_id, fix, previous_at):
+    """Send ``#osmcount`` on the first fix whose gap exceeds ``POS_MAX``.
+
+    The warning stores the gap between the last two fixes. With the USB port
+    open this firmware emits another fix within a few seconds, and that short
+    gap is the one the gateway keeps. The command has to leave in the same
+    session, as soon as SQLite shows the long gap.
+    """
+    print("… aviso de intervalo")
+    with BenchRadio(port, gateway) as radio:
+        deadline = time.monotonic() + 20
+        heard_at = None
+        injected = False
+        while time.monotonic() < deadline and heard_at is None:
+            heard = pi.position_row(node_id).get("at")
+            if isinstance(heard, (int, float)) and (
+                previous_at is None or heard > previous_at + 0.5
+            ):
+                heard_at = heard
+                break
+            # Opening the port usually emits one fix. Inject only if it does
+            # not, and only once, so the command is not queued behind a second one.
+            if not injected and time.monotonic() >= deadline - 8:
+                radio.send_fix(*fix)
+                injected = True
+            time.sleep(0.8)
+        if heard_at is None:
+            report.fail(
+                "aviso de intervalo",
+                "el puesto no registró la posición que abre el hueco",
+            )
+            return
+        if not isinstance(previous_at, (int, float)) or heard_at - previous_at <= POS_MAX:
+            gap = None
+            if isinstance(previous_at, (int, float)):
+                gap = round(heard_at - previous_at, 1)
+            report.fail("aviso de intervalo", f"el hueco entre posiciones quedó en {gap} s")
+            return
+        radio.send("#osmcount")
+        heard_text = join_dms(radio.wait_reply(40))
+    if "canal público" not in heard_text:
+        report.fail(
+            "aviso de intervalo",
+            f"falta ['canal público']. Llegó: {heard_text[:300]}",
+        )
+    else:
+        report.ok("aviso de intervalo")
 
 
 def _blank_environment(*, gnss, iptables, stub):
@@ -612,6 +811,8 @@ def survey(args, *, gnss=False, iptables=False, stub=False, profile=False):
         if iptables:
             listed = pi.run(["sudo", "-n", "iptables", "-L", "OUTPUT", "-n"], timeout=20)
             observed["iptables"] = listed.returncode == 0
+            nft = pi.run(["sudo", "-n", "nft", "list", "ruleset"], timeout=20)
+            observed["nft"] = nft.returncode == 0
             try:
                 ipv4, ipv6 = pi.resolve_cut()
                 observed["cut_dns"] = bool(ipv4 or ipv6)
@@ -722,6 +923,39 @@ def _check_created(step, heard, pi, run_id):
     return problems
 
 
+def _refresh_field_fix(args, pi, wait_s=70):
+    """Inject the current fix on osmnotes.
+
+    The packet does not declare precision, so the gateway drops a 16-bit flag
+    left by the precision case instead of keeping it until the next broadcast.
+    """
+    deadline = time.monotonic() + wait_s
+    last = "el T-Echo no tiene un fix GNSS"
+    while time.monotonic() < deadline:
+        try:
+            with BenchRadio(args.port, args.gateway) as radio:
+                if radio.fix() is not None:
+                    _push_fix(radio, pi)
+                    return pi.position_row(radio.node_id)
+        except (RuntimeError, OSError) as exc:
+            last = str(exc)
+        time.sleep(4)
+    raise RuntimeError(last)
+
+
+def _push_fix(radio, pi):
+    """Repeat one fix so a later note stays inside the dedup bucket and the window chord."""
+    fix = getattr(radio, "held_fix", None)
+    if fix is None:
+        fix = radio.fix()
+        if fix is None:
+            raise RuntimeError("el T-Echo no tiene un fix GNSS")
+        radio.held_fix = fix
+    previous = pi.position_row(radio.node_id).get("at")
+    radio.send_fix(*fix, radio.field_slot())
+    wait_position(pi, radio.node_id, previous, 40, "posición")
+
+
 def cmd_malla(args):
     _need_link(args)
     report = cmd_preflight(args, iptables=True)
@@ -730,12 +964,20 @@ def cmd_malla(args):
     pi = _pi(args)
     dashboard = _dashboard(args)
     run_id = new_run_id()
+    started = pi.clock()
     print(f"Corrida {run_id}. Las notas van al servidor de desarrollo.")
     cut = False
     with BenchRadio(args.port, args.gateway) as radio:
         plan = malla_online_plan(run_id, radio.node_id)
         for step in plan:
             print(f"… {step['name']}")
+            if step.get("fix", note_command(step["send"])):
+                print("… posición reciente en osmnotes")
+                try:
+                    _push_fix(radio, pi)
+                except RuntimeError as exc:
+                    report.fail(step["name"], str(exc))
+                    continue
             radio.send(step["send"])
             if step.get("expect") == "silence":
                 heard = radio.wait_silence()
@@ -747,6 +989,14 @@ def cmd_malla(args):
             texts = radio.wait_reply(step.get("timeout") or 40)
             heard = join_dms(texts)
             problems = step_problems(step, heard)
+            # Notes are not repeated: the first copy may already be on the server.
+            # A status, the node list, or a language change is safe to send again.
+            if problems and step.get("check") != "created":
+                print("… reenvío, la respuesta no llegó completa")
+                radio.send(step["send"])
+                texts = radio.wait_reply(step.get("timeout") or 40)
+                heard = join_dms(texts)
+                problems = step_problems(step, heard)
             if step.get("check") == "created" and not problems:
                 problems.extend(_check_created(step, heard, pi, run_id))
             if problems:
@@ -755,12 +1005,11 @@ def cmd_malla(args):
             else:
                 report.ok(step["name"])
         payload = live(dashboard)
-        trail_problem = window_trail_problem(trail_for(payload, radio.node_id))
+        trail_problem = window_trail_problem(trail_for(payload, radio.node_id), since=started)
         if trail_problem:
             report.fail("trazo en la ventana", trail_problem)
         else:
-            chord_points = trail_for(payload, radio.node_id)
-            report.ok(f"trazo en la ventana (cuerda {trail_chord_m(chord_points):.0f} m)")
+            report.ok("trazo en la ventana")
         try:
             print("… cortando la salida de la Pi hacia OSM")
             cut = True
@@ -772,35 +1021,43 @@ def cmd_malla(args):
             else:
                 report.fail("estado sin internet", heard[:300] or "no llegó el DM")
             print("… nota con la red cortada")
-            radio.send(offline_note_text(run_id))
-            heard = join_dms(radio.wait_reply(40))
-            row = pi.note_row(run_id)
-            problems = queued_note_problems(heard, row, run_id)
-            if problems:
-                report.fail("nota en cola", "; ".join(problems))
+            queued = False
+            try:
+                _push_fix(radio, pi)
+            except RuntimeError as exc:
+                report.fail("nota en cola", str(exc))
             else:
-                report.ok(f"nota en cola {row.get('queue_id')}")
+                radio.send(offline_note_text(run_id))
+                queued = True
+                heard = join_dms(radio.wait_reply(40))
+                row = pi.note_row(run_id)
+                problems = queued_note_problems(heard, row, run_id)
+                if problems:
+                    report.fail("nota en cola", "; ".join(problems))
+                else:
+                    report.ok(f"nota en cola {row.get('queue_id')}")
             print("… restaurando la salida")
             pi.clear_cut()
             cut = False
-            print(f"… esperando el worker (hasta {WORKER_DRAIN_TIMEOUT} s)")
-            deadline = time.monotonic() + WORKER_DRAIN_TIMEOUT
-            row = {}
-            while time.monotonic() < deadline:
-                row = pi.note_row(run_id)
-                if row.get("status") == "sent":
-                    break
-                time.sleep(3)
-            release = join_dms(radio.wait_reply(40))
-            api_text = ""
-            note_id = dev_note_id(release) or dev_note_id(str(row.get("osm_note_url") or ""))
-            if note_id is not None:
-                api_text = dev_note_text(note_id)
-            problems = released_note_problems(release, row, api_text, run_id)
-            if problems:
-                report.fail("salida de la cola", "; ".join(problems))
-            else:
-                report.ok("salida de la cola")
+            if queued:
+                print(f"… esperando el worker (hasta {WORKER_DRAIN_TIMEOUT} s)")
+                deadline = time.monotonic() + WORKER_DRAIN_TIMEOUT
+                row = {}
+                while time.monotonic() < deadline:
+                    row = pi.note_row(run_id)
+                    if row.get("status") == "sent":
+                        break
+                    time.sleep(3)
+                release = join_dms(radio.wait_reply(40))
+                api_text = ""
+                note_id = dev_note_id(release) or dev_note_id(str(row.get("osm_note_url") or ""))
+                if note_id is not None:
+                    api_text = dev_note_text(note_id)
+                problems = released_note_problems(release, row, api_text, run_id)
+                if problems:
+                    report.fail("salida de la cola", "; ".join(problems))
+                else:
+                    report.ok("salida de la cola")
         finally:
             if cut:
                 print("Quitando el corte de red…")
@@ -826,33 +1083,93 @@ def _expect(report, radio, name, send, needles, timeout=50):
 def cmd_perfil(args):
     _need_link(args)
     report = Report()
-    if not ensure_environment(args, report, gnss=True):
-        return report
     pi = _pi(args)
     run_id = new_run_id()
     print(
         f"Perfil mal configurado, corrida {run_id}. "
         "Reinicia el T-Echo varias veces y espera más de 2 min en el caso sin canal."
     )
+    print("… esperando un fix GNSS")
+    gnss_deadline = time.monotonic() + 90
+    gnss_fix = None
+    while time.monotonic() < gnss_deadline:
+        try:
+            with BenchRadio(args.port, args.gateway) as radio:
+                gnss_fix = radio.fix()
+        except OSError:
+            time.sleep(3)
+            continue
+        if gnss_fix is not None:
+            break
+        time.sleep(5)
+    if gnss_fix is None:
+        report.fail("entorno", "El T-Echo no tiene un fix GNSS.")
+        return report
+    if not ensure_environment(args, report, gnss=True):
+        return report
     mutated = False
+    node_id = None
     try:
         print("… dejando el perfil de campo antes de romperlo")
         restored = restore_profile(args.port, report)
         if restored is None:
+            return report
+        print("… una posición en osmnotes tras el reinicio")
+        pushed = False
+        last_open = None
+        for _attempt in range(5):
+            try:
+                with BenchRadio(args.port, args.gateway) as radio:
+                    _push_fix(radio, pi)
+                    # A non-note while the fix is still on osmnotes drops a
+                    # warning already given to this node. The one-time DM
+                    # below has to be observable on a gateway that warned before.
+                    heard = ""
+                    for _try in range(2):
+                        radio.send("#osmstatus")
+                        heard = join_dms(radio.wait_reply(40))
+                        if "Internet:" in heard:
+                            report.ok("rearme del aviso")
+                            break
+                    else:
+                        report.fail(
+                            "rearme del aviso",
+                            f"falta ['Internet:']. Llegó: {heard[:300]}",
+                        )
+                pushed = True
+                break
+            except (RuntimeError, OSError) as exc:
+                last_open = exc
+                time.sleep(4)
+        if not pushed:
+            report.fail("preflight", str(last_open))
+            return report
+        if not report.good:
             return report
         checked = cmd_preflight(args, report)
         if not checked.good:
             return report
         mutated = True
         print("… quitando osmnotes para que la posición salga por el canal principal")
-        facts = commit_and_reread(args.port, remove_field_channel)
+        facts = wait_for_floor(args.port, commit_and_reread(args.port, remove_field_channel))
         gaps = floor_problems(facts.get("broadcast_secs"), facts.get("smart_interval"))
         if gaps:
             for gap in gaps:
                 report.fail("intervalos sin canal", gap)
         else:
             report.ok("intervalos 3600 s / 300 s")
+        print("… esperando el fix tras quitar el canal")
+        gnss_deadline = time.monotonic() + 90
+        while time.monotonic() < gnss_deadline:
+            try:
+                with BenchRadio(args.port, args.gateway) as radio:
+                    if radio.fix() is not None:
+                        break
+            except OSError:
+                pass
+            time.sleep(5)
         with BenchRadio(args.port, args.gateway) as radio:
+            node_id = radio.node_id
             fix = radio.fix()
             if fix is None:
                 report.fail("posición en canal 0", "el T-Echo no tiene un fix GNSS")
@@ -867,6 +1184,9 @@ def cmd_perfil(args):
                     report.fail("posición en canal 0", str(exc))
                 else:
                     report.ok("el puesto oyó la posición inyectada")
+                    # An open USB session makes this firmware send another fix.
+                    # The 3600 s floor only shows with the port released.
+                    radio.close()
                     print("… esperando a que esa posición pase de 2 min")
                     deadline = time.monotonic() + POS_MAX + 40
                     stale = False
@@ -890,31 +1210,48 @@ def cmd_perfil(args):
                     elif not stale:
                         report.fail("gps viejo", "la posición no llegó a superar los 2 min")
                     else:
-                        _expect(
-                            report,
-                            radio,
-                            "rechazo sin canal",
-                            f"#osmnote banco {run_id} sin canal",
-                            ["osmnotes", "muy vieja"],
-                            timeout=50,
-                        )
-                        previous = pi.position_row(radio.node_id).get("at")
-                        radio.send_fix(*fix)
-                        try:
-                            wait_position(pi, radio.node_id, previous, 40, "segunda posición")
-                        except RuntimeError as exc:
-                            report.fail("aviso de intervalo", str(exc))
-                        else:
+                        node_id = radio.node_id
+                        before = len(report.failures)
+                        with BenchRadio(args.port, args.gateway) as again:
                             _expect(
                                 report,
-                                radio,
-                                "aviso de intervalo",
-                                "#osmcount",
-                                ["canal público"],
-                                timeout=40,
+                                again,
+                                "rechazo sin canal",
+                                f"#osmnote banco {run_id} sin canal",
+                                ["osmnotes", "muy vieja"],
+                                timeout=50,
                             )
+                        if len(report.failures) == before:
+                            # The open session above emits a fresh fix, so the
+                            # gap has to age again with the port released.
+                            print("… dejando envejecer la posición con el puerto cerrado")
+                            try:
+                                aged = wait_aged_fix(
+                                    pi,
+                                    node_id,
+                                    POS_MAX + STALE_MARGIN_SECONDS,
+                                    (POS_MAX + STALE_MARGIN_SECONDS) * 2 + 30,
+                                )
+                            except RuntimeError as exc:
+                                report.fail("aviso de intervalo", str(exc))
+                            else:
+                                probe_slow_channel(
+                                    report,
+                                    args.port,
+                                    args.gateway,
+                                    pi,
+                                    node_id,
+                                    fix,
+                                    aged.get("at"),
+                                )
         print("… volviendo a osmnotes para el caso de 16 bits")
-        if restore_profile(args.port, report) is None:
+        restored = None
+        for attempt in range(4):
+            restored = restore_profile(args.port, report, quiet=attempt < 3)
+            if restored is not None:
+                break
+            time.sleep(4)
+        if restored is None:
             return report
         print("… precisión 16 en osmnotes")
         facts = commit_and_reread(args.port, lambda node: set_field_channel_precision(node, 16))
@@ -924,34 +1261,64 @@ def cmd_perfil(args):
                 report.fail("precisión 16", gap)
             return report
         report.ok("precisión 16 y los intervalos siguen en 60 s / 15 s")
-        with BenchRadio(args.port, args.gateway) as radio:
-            previous = pi.position_row(radio.node_id).get("at")
-            print("… esperando un fix a 16 bits (hasta 90 s)")
-            try:
-                row = wait_position(pi, radio.node_id, previous, 90, "fix de 16 bits")
-            except RuntimeError as exc:
-                report.fail("fix de 16 bits", str(exc))
-            else:
-                if row.get("bits") != 16:
-                    report.fail("fix de 16 bits", f"precision_bits quedó en {row.get('bits')}")
-                else:
-                    report.ok("el puesto oyó precision_bits 16")
-                    _expect(
-                        report,
-                        radio,
-                        "rechazo 16 bits",
-                        f"#osmnote banco {run_id} bits",
-                        ["16 bits"],
-                        timeout=50,
-                    )
+        if not node_id:
+            with BenchRadio(args.port, args.gateway) as radio:
+                node_id = radio.node_id
+        previous = pi.position_row(node_id).get("at")
+        # An open USB session pauses this firmware's broadcasts. The 16-bit
+        # value is only on a fix the radio sends by itself.
+        print("… esperando un fix a 16 bits con el puerto cerrado (hasta 90 s)")
+        row = _wait_sixteen_bit_fix(args, pi, node_id, previous)
+        if row is None:
+            report.fail(
+                "fix de 16 bits",
+                "el puesto no registró una posición nueva con el puerto cerrado",
+            )
+        elif row.get("bits") != 16:
+            report.fail("fix de 16 bits", f"precision_bits quedó en {row.get('bits')}")
+        else:
+            report.ok("el puesto oyó precision_bits 16")
+            with BenchRadio(args.port, args.gateway) as radio:
+                _expect(
+                    report,
+                    radio,
+                    "rechazo 16 bits",
+                    f"#osmnote banco {run_id} bits",
+                    ["16 bits"],
+                    timeout=50,
+                )
     finally:
         if mutated:
-            restore_profile(args.port, report)
+            restored = False
+            for attempt in range(4):
+                if restore_profile(args.port, report, quiet=attempt < 3) is not None:
+                    restored = True
+                    break
+                time.sleep(4)
+            if restored:
+                try:
+                    row = _refresh_field_fix(args, pi)
+                except RuntimeError as exc:
+                    report.fail("posición tras restaurar", str(exc))
+                else:
+                    if row.get("bits") == 16:
+                        report.fail("posición tras restaurar", "siguió a 16 bits")
     return report
 
 
 def cmd_reintento(args):
     _need_link(args)
+    pi = _pi(args)
+    print("… posición en osmnotes, para no heredar los 16 bits")
+    report = Report()
+    try:
+        row = _refresh_field_fix(args, pi)
+    except RuntimeError as exc:
+        report.fail("preflight", str(exc))
+        return report
+    if row.get("bits") == 16:
+        report.fail("preflight", "la posición inyectada sigue a 16 bits")
+        return report
     report = cmd_preflight(args, stub=True)
     if not report.good:
         return report
@@ -964,6 +1331,22 @@ def cmd_reintento(args):
     changed = False
     stub = False
     try:
+        print("… esperando un fix GNSS")
+        gnss_deadline = time.monotonic() + 90
+        gnss_fix = None
+        while time.monotonic() < gnss_deadline:
+            try:
+                with BenchRadio(args.port, args.gateway) as radio:
+                    gnss_fix = radio.fix()
+            except OSError:
+                time.sleep(3)
+                continue
+            if gnss_fix is not None:
+                break
+            time.sleep(5)
+        if gnss_fix is None:
+            report.fail("nota fallida", "el T-Echo no tiene un fix GNSS")
+            return report
         pi.start_stub()
         stub = True
         if pi.stub_status() != "400":
@@ -974,8 +1357,12 @@ def cmd_reintento(args):
         changed = True
         pi.restart(dashboard)
         with BenchRadio(args.port, args.gateway) as radio:
+            _push_fix(radio, pi)
             radio.send(retry_note_text(run_id))
             join_dms(radio.wait_reply(40))
+            # The failure DM goes out when the third attempt lands, while this
+            # loop is still polling. A wait started afterwards misses it.
+            inbox_at = len(radio._inbox)
             print(f"… esperando el fallo definitivo (hasta {PERMANENT_FAILURE_TIMEOUT} s)")
             deadline = time.monotonic() + PERMANENT_FAILURE_TIMEOUT
             row = {}
@@ -989,7 +1376,13 @@ def cmd_reintento(args):
                 report.fail("nota fallida", "; ".join(problems))
             else:
                 report.ok("nota fallida (intento 3/3)")
-            heard = join_dms(radio.wait_reply(45))
+            heard = ""
+            dm_deadline = time.monotonic() + 45
+            while time.monotonic() < dm_deadline:
+                heard = join_dms([text for _when, text in radio._since(inbox_at)])
+                if "múltiples intentos" in heard:
+                    break
+                time.sleep(0.2)
             if "múltiples intentos" in heard:
                 report.ok("DM de reintentos agotados")
             else:

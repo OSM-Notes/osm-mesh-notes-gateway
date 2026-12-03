@@ -10,7 +10,7 @@ Si deshabilitaste el Bluetooth en el Heltec V3 y no puedes accederlo desde el ce
 
 ```bash
 # Conectarte al Raspberry Pi
-ssh usuario@192.168.2.121
+ssh usuario@192.168.0.5
 
 # Ejecutar el script (detecta automáticamente el puerto)
 cd /ruta/al/proyecto/LoRa-Meshtastic-OSM-notes-bot

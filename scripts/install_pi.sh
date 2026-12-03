@@ -104,6 +104,24 @@ PrivateTmp=true
 WantedBy=multi-user.target
 EOF
 
+# Pi 3 Wi-Fi power save sleeps the radio until local input. Ethernet stays up.
+# 2 is NetworkManager's "disable" value.
+if [ -d /etc/NetworkManager/conf.d ]; then
+    echo "Disabling Wi-Fi power save..."
+    cat > /etc/NetworkManager/conf.d/wifi-powersave-off.conf <<'EOF'
+[connection]
+wifi.powersave = 2
+EOF
+    if command -v nmcli >/dev/null 2>&1; then
+        nmcli general reload || true
+        nmcli -t -f NAME,TYPE connection show | while IFS=: read -r name type; do
+            if [ "$type" = "802-11-wireless" ]; then
+                nmcli connection modify "$name" 802-11-wireless.powersave 2 || true
+            fi
+        done
+    fi
+fi
+
 # Add user to dialout group for serial access
 echo "Adding user $SERVICE_USER to dialout group..."
 usermod -a -G dialout "$SERVICE_USER" 2>/dev/null || echo "Warning: Could not add user to dialout group"

@@ -20,10 +20,13 @@ from gateway.mesh_bench import (
     join_dms,
     malla_online_plan,
     new_run_id,
+    nft_cut_script,
+    note_command,
     parse_env_file,
     parse_getent_ahosts,
     practice_api_problem,
     preflight_problems,
+    public_channel_text,
     queued_note_problems,
     released_note_problems,
     remote_shell,
@@ -60,6 +63,40 @@ def _ready(**overrides):
     }
     observed.update(overrides)
     return observed
+
+
+def test_note_command_skips_the_word_boundary_probe():
+    assert note_command("#osmnote")
+    assert note_command("#osmnote banco")
+    assert note_command("#osm-note banco x")
+    assert not note_command("#osmnotetest")
+    assert not note_command("#osmhelp")
+
+
+def test_public_channel_text_reads_a_default_key_dm():
+    pytest.importorskip("cryptography")
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+    from gateway.mesh_channel import PUBLIC_PSK_LONG
+
+    text = "ℹ️ Gateway activo"
+    payload = text.encode("utf-8")
+    body = b"\x08\x01\x12" + bytes([len(payload)]) + payload
+    nonce = (7).to_bytes(8, "little") + (99).to_bytes(4, "little") + b"\x00\x00\x00\x00"
+    encryptor = Cipher(algorithms.AES(PUBLIC_PSK_LONG), modes.CTR(nonce)).encryptor()
+    encrypted = encryptor.update(body) + encryptor.finalize()
+    assert public_channel_text(7, 99, encrypted) == text
+    assert public_channel_text(7, 99, b"\x00" * 16) is None
+
+
+def test_nft_cut_script_rejects_those_addresses():
+    script = nft_cut_script(["1.2.3.4"], ["2001:db8::1"])
+    assert "table ip osm_bench" in script
+    assert "ip daddr 1.2.3.4 reject" in script
+    assert "table ip6 osm_bench" in script
+    assert "ip6 daddr 2001:db8::1 reject" in script
+    with pytest.raises(ValueError):
+        nft_cut_script(["www.openstreetmap.org"])
 
 
 def test_remote_shell_keeps_sql_as_one_argument():
@@ -107,6 +144,16 @@ def test_window_trail_allows_gnss_noise_and_rejects_a_walk():
     still = [{"lat": 4.6, "lon": -74.1}, {"lat": 4.60001, "lon": -74.10001}]
     assert trail_chord_m(still) < TRAVEL_MIN_METERS
     assert window_trail_problem(still) is None
+    assert (
+        window_trail_problem(
+            [
+                {"lat": 4.6, "lon": -74.1, "received_at": 10},
+                {"lat": 4.7, "lon": -74.2, "received_at": 20},
+            ],
+            since=100,
+        )
+        is None
+    )
     assert window_trail_problem([{"lat": 4.6, "lon": -74.1}]) is None
     walked = [{"lat": 4.6, "lon": -74.1}, {"lat": 4.601, "lon": -74.1}]
     assert window_trail_problem(walked)
@@ -172,10 +219,12 @@ def test_environment_stops_on_ssh_and_names_the_tool_each_command_needs():
     assert "SSH" in ssh[0]
     assert "puerto ocupado" in ssh[1]
     malla = "\n".join(
-        environment_problems(_hosts(needs_iptables=True, iptables=False, cut_dns=False))
+        environment_problems(_hosts(needs_iptables=True, iptables=False, nft=False, cut_dns=False))
     )
     assert "iptables" in malla
+    assert "nft" in malla
     assert "resolvió" in malla
+    assert environment_problems(_hosts(needs_iptables=True, iptables=False, nft=True)) == []
     perfil = environment_problems(_hosts(needs_gnss=True, gnss=False))
     assert any("fix GNSS" in line for line in perfil)
     assert environment_problems(_hosts(needs_gnss=True, gnss=False, radio_error="no abre")) == [
@@ -272,6 +321,7 @@ def test_online_plan_covers_the_commands_and_skips_forget():
     note = next(step for step in plan if step["name"] == "nota con equipo")
     duplicate = next(step for step in plan if step["name"] == "duplicado")
     assert note["send"] == duplicate["send"]
+    assert plan[plan.index(note) + 1] is duplicate
     shortcut = next(step for step in plan if step["name"] == "atajo derrumbe")
     assert shortcut["send"].split()[1] == "derrumbe"
     assert all(RUN in step["send"] for step in plan if step.get("check") == "created")

@@ -352,7 +352,7 @@ PRAGMAs: `WAL`, `synchronous=FULL`.
 - En un fallo definitivo, `last_error` persiste `… (intento n/N)`. Al llegar a `(intento 3/3)` el estado pasa a `failed`. Esas filas no entran en el `LIMIT` de la pasada. `#osmretry` las devuelve a `pending`
 - `OSM_OAUTH_TOKEN` vacío: POST anónimo. Con token, cabecera `Authorization: Bearer`. HTTP 401 es fallo definitivo (no se reintenta en bucle). El token no se escribe en el log
 - El envío inmediato que falla por red no escribe el contador permanente
-- El DM de fallo por reintentos agotados se recuerda con `notified_failed` y no reutiliza `notified_sent`. Un fallo transitorio no dispara ese DM
+- El DM de fallo por reintentos agotados se recuerda con `notified_failed` y no reutiliza `notified_sent`. Un fallo transitorio no dispara ese DM. Con el texto del error el aviso pasa el límite de un paquete (233 bytes) y se parte, igual que las respuestas largas
 
 `DRY_RUN=true`: no envía DMs reales ni llama a OSM. La nota queda `pending`; no se marca `sent` con un id falso. Al poner `DRY_RUN=false`, esas filas se vuelven enviables: hay que revisar o borrar la cola de práctica antes de operar. El T-Echo no muestra los textos de la tarjeta de campo; el operador los ve en el log. `send_note` puede devolver un id mock solo para quien lo llama directo; el worker no lo persiste.
 
@@ -400,7 +400,7 @@ Timezone por defecto: `America/Bogota` (`TZ`).
 
 `scripts/prueba_integracion.py` corre en el portátil, con el T-Echo por USB. La Raspberry Pi sigue con el servicio y el Heltec en `SERIAL_PORT`. El T-Echo no se enchufa al segundo USB de la Pi: ese puerto lo vigila el servicio. La app Meshtastic no puede estar conectada al T-Echo a la vez (Bluetooth y este puerto se pisan). No entra en la CI.
 
-La Pi tiene que tener `OSM_API_URL` en `https://master.apis.dev.openstreetmap.org/api/0.6/notes.json`, `DRY_RUN=false`, y sudo sin contraseña para iptables, ip6tables, sqlite3, tee y systemctl. Cada nota lleva un id de corrida. El script se niega a crear notas si el API es el de producción.
+La Pi tiene que tener `OSM_API_URL` en `https://master.apis.dev.openstreetmap.org/api/0.6/notes.json`, `DRY_RUN=false`, y sudo sin contraseña para iptables o nft, sqlite3, tee y systemctl. Cada nota lleva un id de corrida. El script se niega a crear notas si el API es el de producción. Los comandos salen al canal 0, a todos, igual que una nota escrita en el radio. Un mensaje directo al puesto va cifrado con su clave pública y el Heltec no lo abre. Las respuestas se siguen esperando por DM. Si el T-Echo entrega ese DM todavía cifrado con la clave pública Default (`AQ==`, no es secreta), el banco lo abre. Con el puerto serie abierto el T-Echo puede dejar de emitir la posición; antes de cada nota el banco inyecta el fix actual por `osmnotes`.
 
 ```bash
 python3 scripts/prueba_integracion.py preflight --port /dev/ttyACM0 --pi pi@192.168.1.20
@@ -411,7 +411,7 @@ python3 scripts/prueba_integracion.py reintento --port /dev/ttyACM0 --pi pi@192.
 
 También valen `MESH_BENCH_PORT`, `MESH_BENCH_PI`, `MESH_BENCH_DASHBOARD` y `MESH_BENCH_GATEWAY` (id `!aabbccdd` o el nombre largo; si no se pasa, busca `osm-notes-bot`).
 
-Cada comando revisa el entorno antes de escribir en un radio o de mandar un `#osm`. Si SSH, sudo, el API de desarrollo, el tablero, la base o el T-Echo fallan, se detiene ahí. `malla` también comprueba iptables y que la Pi resuelva los hosts del corte. `reintento` comprueba python3, curl y que el puerto 8765 esté libre. `perfil` exige un fix GNSS, deja el perfil de campo y vuelve a pasar el preflight del radio antes de quitar `osmnotes`.
+Cada comando revisa el entorno antes de escribir en un radio o de mandar un `#osm`. Si SSH, sudo, el API de desarrollo, el tablero, la base o el T-Echo fallan, se detiene ahí. `malla` también comprueba iptables y que la Pi resuelva los hosts del corte. `reintento` comprueba python3, curl y que el puerto 8765 esté libre. `perfil` exige un fix GNSS, deja el perfil de campo y vuelve a pasar el preflight del radio antes de quitar `osmnotes`. Antes de quitarlo manda un `#osmstatus`, con la última posición todavía en `osmnotes`, para soltar el aviso de intervalo si el puesto ya se lo había dado a ese nodo. Ese aviso mira el hueco entre las dos últimas posiciones, no la edad del fix. Con el puerto abierto el T-Echo manda otra posición a los pocos segundos y ese hueco vuelve a ser corto, así que `perfil` lo espera con el puerto cerrado y manda `#osmcount` en cuanto el puesto registra la posición que lo abrió. El fix de 16 bits también se espera con el puerto cerrado: con el USB abierto este T-Echo deja de emitir la posición, y un `sendPosition` inyectado no trae los bits de precisión. Tras el reinicio de ese ajuste el banco espera el anuncio del propio radio, incluido el minuto en que el firmware sigue callado después de soltar el USB. Al restaurar el perfil inyecta un fix por `osmnotes`, así el puesto no se queda con la marca de 16 bits.
 
 | Comando | Qué hace |
 |---------|----------|
@@ -420,9 +420,11 @@ Cada comando revisa el entorno antes de escribir en un radio o de mandar un `#os
 | `perfil` | Quita `osmnotes` (la posición pasa al canal principal), comprueba 3600 s / 300 s, el rechazo por GPS viejo y el DM de intervalo; luego precisión 16 con los 60 s / 15 s intactos y el rechazo de `#osmnote`. Al final restaura el perfil de campo |
 | `reintento` | Un HTTP local que responde 400, la fila `failed` con `(intento 3/3)`, `#osmretry`, y el envío ya de vuelta en el servidor de desarrollo |
 
-El corte de `malla` es una cadena iptables `OSM_BENCH_CUT` (y la de IPv6) hacia `www.openstreetmap.org` y el API de desarrollo. Se quita al terminar, también si el script se interrumpe. Un corte de red deja la nota en `pending`: no agota los tres intentos. Por eso `reintento` usa el HTTP 400, no el corte.
+Una pasada limpia, con el T-Echo ya fijado y el puesto en el API de desarrollo, tarda unos 25 minutos: `preflight` unos 10 s, `malla` unos 10 min, `perfil` unos 10 min y `reintento` unos 5 min. `malla` y `reintento` repiten el preflight, así que lanzarlo aparte no alarga el total. El orden que deja el T-Echo en el perfil de campo es `malla`, luego `perfil`, luego `reintento`. Esas esperas son el procedimiento: `perfil` reinicia el radio, deja pasar más de 2 min para el GPS viejo y para el hueco del aviso, y espera el anuncio a 16 bits con el puerto cerrado; `reintento` hace tres intentos separados por 60 s. El T-Echo necesita cielo. En una ventana tapada hay hora de GPS y ninguna coordenada, y `perfil` se detiene ahí.
 
-En la ventana el rumbo de llegada no sale. El mapa puede pintar un segmento corto por el ruido del GNSS; la corrida exige que esa cuerda quede por debajo de `TRAVEL_MIN_METERS` (30 m). Un recorrido a pie, con la frase de llegada, es aparte.
+El corte de `malla` rechaza la salida hacia `www.openstreetmap.org` y el API de desarrollo. Si la Pi tiene iptables, la cadena es `OSM_BENCH_CUT`. Si no, usa nftables (tabla `osm_bench`). Se quita al terminar, también si el script se interrumpe. Un corte de red deja la nota en `pending`: no agota los tres intentos. Por eso `reintento` usa el HTTP 400, no el corte.
+
+En la ventana el rumbo de llegada no sale. El mapa puede pintar un segmento corto por el ruido del GNSS; la corrida exige que la cuerda de los fixes oídos desde que empezó quede por debajo de `TRAVEL_MIN_METERS` (30 m). El rastro del tablero guarda seis horas, así que un punto anterior no cuenta. Un recorrido a pie, con la frase de llegada, es aparte.
 
 `#osmforget` no entra: borra la clave del nodo en el radio del puesto.
 
